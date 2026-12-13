@@ -1,0 +1,12 @@
+ios/Yasya.xcodeproj/
+ios/build/
+ios/Resources/Fonts/
+*.p8
+.env
+.DS_Store
+Thumbs.db
+Claude outputs/
+server/data/*.db*
+server/data/photos/
+server/secrets/
+node_modules/

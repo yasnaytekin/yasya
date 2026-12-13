@@ -1,0 +1,110 @@
+name: iOS
+
+# - ios/ altında main'e her push'ta: App Store Connect secret'ları tanımlıysa imzalı derleme + TestFlight,
+#   tanımlı değilse sadece imzasız kontrol derlemesi (Swift hatası var mı)
+# - Actions sekmesinden "Run workflow" ile elle de çalıştırılabilir
+on:
+  push:
+    branches: [main]
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+  workflow_dispatch:
+    inputs:
+      testflight:
+        description: "TestFlight'a yükle"
+        type: boolean
+        default: true
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: ios
+    env:
+      UPLOAD: ${{ (github.event_name == 'push' || inputs.testflight) && secrets.ASC_KEY_ID != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xcode 16 seç
+        run: sudo xcode-select -s /Applications/Xcode_16.4.app || sudo xcode-select -s "$(ls -d /Applications/Xcode_16*.app | tail -1)"
+
+      - name: XcodeGen
+        run: brew install xcodegen
+
+      - name: Poppins fontunu indir
+        run: |
+          mkdir -p Resources/Fonts
+          for w in Regular Medium SemiBold Bold ExtraBold; do
+            curl -fsSL -o Resources/Fonts/Poppins-$w.ttf "https://raw.githubusercontent.com/google/fonts/main/ofl/poppins/Poppins-$w.ttf"
+          done
+
+      - name: Projeyi üret
+        run: xcodegen generate
+
+      - name: İmzasız derleme (kontrol)
+        if: env.UPLOAD != 'true'
+        run: |
+          set -o pipefail
+          xcodebuild -project Yasya.xcodeproj -scheme Yasya -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build | xcbeautify --renderer github-actions
+
+      - name: App Store Connect anahtarı
+        if: env.UPLOAD == 'true'
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+        run: |
+          mkdir -p ~/private_keys
+          printf '%s' "$ASC_KEY_P8" > ~/private_keys/AuthKey_$ASC_KEY_ID.p8
+
+      - name: Arşivle (imzalı)
+        if: env.UPLOAD == 'true'
+        env:
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          set -o pipefail
+          xcodebuild -project Yasya.xcodeproj -scheme Yasya -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath build/Yasya.xcarchive archive \
+            DEVELOPMENT_TEAM=$TEAM_ID CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath ~/private_keys/AuthKey_$ASC_KEY_ID.p8 \
+            -authenticationKeyID $ASC_KEY_ID -authenticationKeyIssuerID $ASC_ISSUER_ID | xcbeautify --renderer github-actions
+
+      - name: TestFlight'a yükle
+        if: env.UPLOAD == 'true'
+        env:
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          cat > build/ExportOptions.plist <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          EOF
+          xcodebuild -exportArchive -archivePath build/Yasya.xcarchive \
+            -exportOptionsPlist build/ExportOptions.plist -exportPath build/export \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath ~/private_keys/AuthKey_$ASC_KEY_ID.p8 \
+            -authenticationKeyID $ASC_KEY_ID -authenticationKeyIssuerID $ASC_ISSUER_ID
+
+      - name: Arşivi sakla
+        if: always() && env.UPLOAD == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Yasya-xcarchive
+          path: ios/build/Yasya.xcarchive
+          retention-days: 7

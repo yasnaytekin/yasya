@@ -1,0 +1,157 @@
+import Foundation
+
+// MARK: - Günün fotoğrafı
+
+struct DayPhotos: Codable, Hashable {
+    struct Shot: Codable, Hashable {
+        var id: Int
+        var posted: Bool
+        var locked: Bool
+        var caption: String?
+        var url: String?
+    }
+    var day: String
+    var complete: Bool
+    var asya: Shot?
+    var yasin: Shot?
+    func of(_ u: String) -> Shot? { u == "asya" ? asya : yasin }
+}
+
+struct Album: Codable {
+    struct Stats: Codable {
+        struct Photos: Codable { var days: Int; var complete: Int }
+        struct Stamp: Codable, Hashable { var district: String; var note: String? }
+        struct ClubRow: Codable, Hashable { var title: String; var picker: String; var avg: Double? }
+        struct Common: Codable, Hashable { var slug: String; var name: String }
+        var photos: Photos
+        var films: [String: Int]
+        var steps: [String: Int]
+        var food: [String: Int]
+        var orders: [String: Int]
+        var pokes: [String: Int]
+        var meetups: Int
+        var newDistricts: [Stamp]
+        var club: [ClubRow]
+        var commonFilms: [Common]
+    }
+    var month: String
+    var days: [DayPhotos]
+    var stats: Stats
+}
+
+// MARK: - Pasaport
+
+struct Passport: Codable {
+    struct District: Codable, Identifiable, Hashable {
+        var id: String { district }
+        var district: String
+        var lat: Double
+        var lng: Double
+        var stamped: Bool
+        var firstDay: String?
+        var note: String?
+        var visits: Int
+    }
+    var total: Int
+    var stamped: Int
+    var districts: [District]
+}
+
+// MARK: - Film kulübü
+
+struct ClubRating: Codable, Hashable {
+    var rated: Bool
+    var locked: Bool?
+    var rating: Double?
+    var review: String?
+    var cried: Bool?
+}
+
+struct ClubPick: Codable, Identifiable, Hashable {
+    var id: Int
+    var week: String
+    var picker: String
+    var slug: String?
+    var title: String
+    var year: Int?
+    var poster_url: String?
+    var note: String?
+    var revealed: Bool
+    var avg: Double?
+    var diff: Double?
+    var asya: ClubRating
+    var yasin: ClubRating
+    func of(_ u: String) -> ClubRating { u == "asya" ? asya : yasin }
+}
+
+struct Club: Codable {
+    struct Next: Codable { var week: String; var picker: String }
+    var week: String
+    var picker: String
+    var myTurn: Bool
+    var current: ClubPick?
+    var next: Next
+    var history: [ClubPick]
+}
+
+struct ClubSearchHit: Codable, Identifiable, Hashable {
+    var id: String { slug }
+    var slug: String
+    var name: String
+    var year: Int?
+    var poster_url: String?
+    var watchlist: String?
+    var seen: String?
+}
+
+struct Awards: Codable {
+    struct Card: Codable, Hashable { var id: Int; var title: String; var year: Int?; var poster_url: String?; var picker: String; var asya: Double; var yasin: Double; var avg: Double }
+    struct Person: Codable { var meanGiven: Double?; var pickAvg: Double?; var picks: Int; var cried: Int }
+    struct List: Codable { var enCokAglatan: Card?; var enCokTartisilan: Card?; var enIyiSecim: Card?; var enKotuSecim: Card? }
+    var year: String
+    var count: Int
+    var awards: List
+    var people: [String: Person]
+    var comert: String?
+}
+
+extension API {
+    func photosToday() async throws -> DayPhotos { try await get("/photos/today") }
+    func uploadPhoto(jpeg: Data, caption: String?, width: Int, height: Int) async throws -> DayPhotos {
+        var b: [String: Any] = ["image": jpeg.base64EncodedString(), "width": width, "height": height]
+        if let caption, !caption.isEmpty { b["caption"] = caption }
+        return try JSONDecoder().decode(DayPhotos.self, from: try await raw("POST", "/photos", body: b))
+    }
+    func album(_ month: String) async throws -> Album { try await get("/album/\(month)") }
+    /// Kimlik gerektiren resimler: AsyncImage başlık gönderemediği için token adrese eklenir
+    func imageURL(_ path: String?) -> URL? {
+        guard let path, let base = try? url(path), let t = Store.token else { return nil }
+        var c = URLComponents(url: base, resolvingAgainstBaseURL: false)
+        c?.queryItems = [URLQueryItem(name: "t", value: t)]
+        return c?.url
+    }
+
+    func passport() async throws -> Passport { try await get("/passport") }
+    func stamp(_ district: String, note: String?, day: String?) async throws -> Passport {
+        var b: [String: Any] = ["district": district]
+        if let note, !note.isEmpty { b["note"] = note }
+        if let day { b["day"] = day }
+        return try JSONDecoder().decode(Passport.self, from: try await raw("POST", "/passport", body: b))
+    }
+
+    func club() async throws -> Club { try await get("/club") }
+    func clubSearch(_ q: String) async throws -> [ClubSearchHit] {
+        try await get("/club/search?q=\(q.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")")
+    }
+    func clubPick(slug: String?, title: String?, note: String?) async throws {
+        var b: [String: Any] = [:]
+        if let slug { b["slug"] = slug }
+        if let title { b["title"] = title }
+        if let note, !note.isEmpty { b["note"] = note }
+        try await raw("POST", "/club/pick", body: b)
+    }
+    func clubRate(_ id: Int, rating: Double, review: String, cried: Bool) async throws {
+        try await raw("POST", "/club/\(id)/rate", body: ["rating": rating, "review": review, "cried": cried])
+    }
+    func awards(_ year: String) async throws -> Awards { try await get("/club/awards?year=\(year)") }
+}

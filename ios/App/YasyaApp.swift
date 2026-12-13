@@ -1,0 +1,149 @@
+import SwiftUI
+import UIKit
+import UserNotifications
+import BackgroundTasks
+
+@main
+struct YasyaApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) var delegate
+    @StateObject private var model = AppModel()
+    @Environment(\.scenePhase) private var phase
+
+    var body: some Scene {
+        WindowGroup {
+            RootView()
+                .environmentObject(model)
+                .preferredColorScheme(.light)
+                .tint(.burg)
+        }
+        .onChange(of: phase) { _, p in
+            if p == .active { Task { await model.wake() } }
+            if p == .background { AppDelegate.scheduleRefresh() }
+        }
+    }
+}
+
+/// Uygulamanın tek durumu: son özet + yardımcı işler
+@MainActor
+final class AppModel: ObservableObject {
+    @Published var paired = Store.isPaired
+    @Published var summary: Summary? = Store.lastSummary
+    @Published var error: String?
+    @Published var busy = false
+
+    var me: String { Store.me ?? summary?.me ?? "yasin" }
+    var partner: String { me == "asya" ? "yasin" : "asya" }
+    func name(_ u: String) -> String { u == "asya" ? "Asya" : "Yasin" }
+    func dative(_ u: String) -> String { u == "asya" ? "Asya'ya" : "Yasin'e" }
+
+    func wake() async {
+        guard paired else { return }
+        await API.shared.activity()
+        await HealthSync.shared.sync()
+        LocationSync.shared.resume()
+        await refresh()
+    }
+
+    func refresh() async {
+        guard paired else { return }
+        do {
+            summary = try await API.shared.summary()
+            error = nil
+            await CatRenderer.shared.renderAll()
+            Widgets.reload()
+        } catch { self.error = error.localizedDescription }
+    }
+
+    /// Bir eylemi yap, sonra her şeyi tazele
+    func run(_ work: @escaping () async throws -> Void) {
+        Task {
+            busy = true; defer { busy = false }
+            do { try await work(); UIImpactFeedbackGenerator(style: .medium).impactOccurred() }
+            catch { self.error = error.localizedDescription }
+            await refresh()
+        }
+    }
+
+    /// Haber ver: varsa taze konumu da ekler (sunucu semti bulup bildirime yazar)
+    func sendStatus(_ k: StatusKind, text: String? = nil) {
+        let loc = LocationSync.shared.recent
+        run { try await API.shared.status(k, text: text, lat: loc?.coordinate.latitude, lng: loc?.coordinate.longitude) }
+    }
+
+    func pair(server: String, code: String) async {
+        do {
+            let r = try await API.shared.pair(server: server.trimmingCharacters(in: .whitespaces), code: code)
+            Store.token = r.token; Store.me = r.user
+            paired = true
+            AppDelegate.askForNotifications()
+            await HealthSync.shared.authorize()
+            await wake()
+        } catch {
+            Store.reset()
+            self.error = error.localizedDescription
+        }
+    }
+
+    func unpair() { Store.reset(); paired = false; summary = nil; Widgets.reload() }
+}
+
+final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        UNUserNotificationCenter.current().delegate = self
+        BGTaskScheduler.shared.register(forTaskWithIdentifier: Config.bgRefreshId, using: nil) { task in
+            Self.handleRefresh(task as! BGAppRefreshTask)
+        }
+        if Store.isPaired { application.registerForRemoteNotifications() }
+        LocationSync.shared.resume()
+        return true
+    }
+
+    static func askForNotifications() {
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in
+            DispatchQueue.main.async { UIApplication.shared.registerForRemoteNotifications() }
+        }
+    }
+
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        let hex = deviceToken.map { String(format: "%02x", $0) }.joined()
+        #if DEBUG
+        let sandbox = true
+        #else
+        let sandbox = false   // TestFlight ve App Store üretim APNs kullanır
+        #endif
+        Task { try? await API.shared.registerDevice(token: hex, sandbox: sandbox) }
+    }
+
+    /// Sunucudan gelen sessiz itme: veriyi çek, kedileri çiz, widget'ları yenile
+    func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any]) async -> UIBackgroundFetchResult {
+        guard Store.isPaired else { return .noData }
+        _ = try? await API.shared.summary()
+        await CatRenderer.shared.renderAll()
+        Widgets.reload()
+        return .newData
+    }
+
+    // uygulama açıkken de bildirim görünsün
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        Widgets.reload()
+        return [.banner, .sound]
+    }
+
+    static func scheduleRefresh() {
+        let r = BGAppRefreshTaskRequest(identifier: Config.bgRefreshId)
+        r.earliestBeginDate = .now.addingTimeInterval(30 * 60)
+        try? BGTaskScheduler.shared.submit(r)
+    }
+
+    static func handleRefresh(_ task: BGAppRefreshTask) {
+        scheduleRefresh()
+        let job = Task {
+            await HealthSync.shared.sync()
+            _ = try? await API.shared.summary()
+            await CatRenderer.shared.renderAll()
+            Widgets.reload()
+            task.setTaskCompleted(success: true)
+        }
+        task.expirationHandler = { job.cancel() }
+    }
+}

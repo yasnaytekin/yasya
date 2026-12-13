@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Yasya kedi stüdyosu</title>
+<meta name="claude:search" content="İki maskot kediyi kürk, göz rengi, kıyafet, şapka ve aksesuarla özelleştiren bir ayarlar ekranı. Kediler film izledikçe şişmanlar; her kedi film gecesi, ders, uyku gibi onlarca durumda önizlenir. Avatar oluşturucu ya da karakter giydirme ekranı gibi çalışır.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#F1ECFB,#17132A);--card:light-dark(#FFFFFF,#231D3D);--ink:light-dark(#231B3A,#F1ECFB);--mute:light-dark(#655C80,#B4AACF);--line:light-dark(#DCD3F0,#3A3160);--acc:#E8B830;--acc-ink:#3A2A00;--lil:light-dark(#B9A6E8,#8C77C9);--stage:light-dark(#E6DDF8,#2C2550)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Nunito,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Fredoka,Nunito,sans-serif;font-weight:600;margin:0;line-height:1.05}
+button,select,input{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{max-width:1240px;margin:0 auto;padding:24px 16px 8px;display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between}
+header h1{font-size:clamp(32px,5vw,48px)}
+header p{margin:6px 0 0;color:var(--mute);max-width:60ch}
+.scenes{max-width:1240px;margin:0 auto;padding:8px 16px;display:flex;gap:8px;overflow-x:auto;scrollbar-width:thin}
+.chip{flex:none;border:1.5px solid var(--line);background:var(--card);border-radius:999px;padding:10px 16px;min-height:44px;cursor:pointer;font-weight:600}
+.chip[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
+</style>
+<header>
+  <div>
+    <h1>Kedi stüdyosu</h1>
+    <p>Kedilerinizi giydirin. Film sayısı arttıkça şişmanlarlar, durum seçince ikisi birden o hale geçer.</p>
+  </div>
+</header>
+<nav class="scenes" id="scenes" aria-label="Durumlar"></nav>
+
+<style>
+main{max-width:1240px;margin:0 auto;padding:12px 16px 24px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));gap:20px}
+.cat{background:var(--card);border:1.5px solid var(--line);border-radius:28px;overflow:hidden;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}
+@media(max-width:620px){.cat{grid-template-columns:1fr}}
+.stage{background:var(--stage);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px 8px 12px;gap:8px}
+.stage .art{width:100%;max-width:300px;aspect-ratio:270/280}
+.stage .art svg{width:100%;height:100%;display:block}
+.who{display:flex;align-items:center;gap:10px}
+.who h2{font-size:30px}
+.lvl{background:var(--acc);color:var(--acc-ink);font-weight:700;font-size:13px;padding:4px 10px;border-radius:999px}
+.films{width:100%;max-width:300px;display:grid;gap:2px;font-size:14px;color:var(--mute)}
+.films b{color:var(--ink)}
+input[type=range]{width:100%;accent-color:var(--acc);height:44px}
+.ctrl{padding:16px 18px;display:grid;gap:10px;align-content:start}
+.ctrl label{display:grid;gap:4px;font-size:13px;font-weight:700;color:var(--mute)}
+.ctrl select{font-size:16px;min-height:44px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);padding:0 10px}
+details{border-top:1.5px solid var(--line);padding-top:8px}
+summary{cursor:pointer;font-weight:700;min-height:36px;display:flex;align-items:center}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
+.btn{border:1.5px solid var(--line);background:transparent;border-radius:12px;min-height:44px;padding:0 14px;cursor:pointer;font-weight:700}
+.btn.pri{background:var(--lil);border-color:var(--lil);color:#1C1433}
+.note{font-size:13px;color:var(--mute)}
+</style>
+<main id="cats"></main>
+
+<style>
+.gal{max-width:1240px;margin:0 auto;padding:8px 16px 40px}
+.gal h2{font-size:28px;margin-bottom:4px}
+.gal p{margin:0 0 12px;color:var(--mute)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px}
+.tile{background:var(--card);border:1.5px solid var(--line);border-radius:18px;padding:6px 6px 8px;cursor:pointer;text-align:center;font-size:13px;font-weight:700}
+.tile[aria-pressed=true]{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc)}
+.tile .pair{display:grid;grid-template-columns:1fr 1fr}
+.tile svg{width:100%;height:auto;display:block}
+</style>
+<section class="gal">
+  <h2>Bütün durumlar</h2>
+  <p>Widget'larda otomatik gösterilen haller. Birine dokununca yukarıdaki kediler o duruma geçer.</p>
+  <div class="grid" id="grid"></div>
+</section>
+
+<style>
+.json{max-width:1240px;margin:0 auto;padding:0 16px 48px}
+.json pre{background:var(--card);border:1.5px solid var(--line);border-radius:16px;padding:14px;font-size:13px;overflow-x:auto;margin:8px 0 0}
+</style>
+<section class="json">
+  <div class="row"><button class="btn pri" id="copy" type="button">Ayarları kopyala</button><span class="note" id="copied" aria-live="polite"></span></div>
+  <pre id="out"></pre>
+</section>
+
+<script src="yasya-cats.js"></script>
+<script>
+{
+const C = window.YasyaCats, O = C.OPTIONS;
+const KEY = 'yasya-cats-v1';
+const NAMES = { yasin: 'Yasin', asya: 'Asya' };
+const START = { yasin: 172, asya: 251 };
+const SLOTS = [['fur', 'Kürk'], ['eyes', 'Göz rengi'], ['outfit', 'Kıyafet'], ['hat', 'Şapka'], ['face', 'Yüz aksesuarı'], ['neck', 'Boyun aksesuarı']];
+const EXTRA = [['prop', 'Eşya'], ['expr', 'İfade'], ['effect', 'Efekt']];
+
+let st = { scene: 'normal', cats: {} };
+for (const w of ['yasin', 'asya']) st.cats[w] = { profile: { ...C.DEFAULTS[w] }, films: START[w], over: {} };
+try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.cats) st = { ...st, ...s, cats: { ...st.cats, ...s.cats } }; } catch (e) {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} };
+
+const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const opts = (map, val, blank) => (blank ? `<option value="">${blank}</option>` : '') + Object.entries(map).map(([k, v]) => `<option value="${k}"${k === val ? ' selected' : ''}>${esc(v)}</option>`).join('');
+
+function svgFor(w, sceneKey) {
+  const c = st.cats[w];
+  const sc = C.SCENES[sceneKey] || {};
+  const { ad, ...over } = sc;
+  const o = { ...c.profile, ...over };
+  for (const [k] of EXTRA) if (c.over[k]) o[k] = c.over[k];
+  o.fat = C.fatFromFilms(c.films).fat;
+  return C.render(o);
+}
+
+// durum çipleri
+const scenesEl = document.getElementById('scenes');
+scenesEl.innerHTML = Object.entries(O.scene).map(([k, v]) => `<button class="chip" type="button" data-s="${k}" aria-pressed="${k === st.scene}">${esc(v)}</button>`).join('');
+scenesEl.addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (b) setScene(b.dataset.s); });
+
+// kedi kartları
+const catsEl = document.getElementById('cats');
+catsEl.innerHTML = ['asya', 'yasin'].map(w => `
+  <article class="cat" data-w="${w}">
+    <div class="stage">
+      <div class="who"><h2>${NAMES[w]}</h2><span class="lvl" id="lvl-${w}"></span></div>
+      <div class="art" id="art-${w}" role="img" aria-label="${NAMES[w]} kedisi"></div>
+      <div class="films"><span><b id="fn-${w}"></b> film · 2026</span><input type="range" min="0" max="320" step="1" id="fr-${w}" aria-label="${NAMES[w]} film sayısı"><span id="nx-${w}"></span></div>
+    </div>
+    <div class="ctrl">
+      ${SLOTS.map(([k, l]) => `<label>${l}<select data-k="${k}" id="${w}-${k}">${opts(O[k], st.cats[w].profile[k] || '')}</select></label>`).join('')}
+      <details><summary>Durumu elle değiştir</summary>
+        ${EXTRA.map(([k, l]) => `<label>${l}<select data-x="${k}" id="${w}-x-${k}">${opts(O[k], st.cats[w].over[k] || '', 'Duruma göre')}</select></label>`).join('')}
+      </details>
+      <div class="row"><button class="btn" type="button" data-reset="${w}">Varsayılana dön</button><button class="btn" type="button" data-rand="${w}">Rastgele giydir</button></div>
+    </div>
+  </article>`).join('');
+
+catsEl.addEventListener('change', e => {
+  const card = e.target.closest('[data-w]'); if (!card) return; const w = card.dataset.w;
+  if (e.target.dataset.k) st.cats[w].profile[e.target.dataset.k] = e.target.value;
+  if (e.target.dataset.x) { if (e.target.value) st.cats[w].over[e.target.dataset.x] = e.target.value; else delete st.cats[w].over[e.target.dataset.x]; }
+  update();
+});
+catsEl.addEventListener('input', e => {
+  if (e.target.type !== 'range') return; const w = e.target.closest('[data-w]').dataset.w;
+  st.cats[w].films = +e.target.value; update(false);
+});
+catsEl.addEventListener('click', e => {
+  const r = e.target.closest('[data-reset]'), d = e.target.closest('[data-rand]');
+  if (r) { const w = r.dataset.reset; st.cats[w] = { profile: { ...C.DEFAULTS[w] }, films: START[w], over: {} }; syncControls(w); update(); }
+  if (d) {
+    const w = d.dataset.rand, pick = m => { const k = Object.keys(m); return k[Math.floor(Math.random() * k.length)]; };
+    const p = st.cats[w].profile;
+    for (const k of ['outfit', 'hat', 'face', 'neck']) p[k] = Math.random() < 0.35 ? 'yok' : pick(O[k]);
+    syncControls(w); update();
+  }
+});
+
+function syncControls(w) {
+  for (const [k] of SLOTS) document.getElementById(`${w}-${k}`).value = st.cats[w].profile[k] || '';
+  for (const [k] of EXTRA) document.getElementById(`${w}-x-${k}`).value = st.cats[w].over[k] || '';
+}
+
+// galeri
+const grid = document.getElementById('grid');
+function drawGrid() {
+  grid.innerHTML = Object.entries(O.scene).map(([k, v]) => `<button class="tile" type="button" data-s="${k}" aria-pressed="${k === st.scene}"><span class="pair">${svgFor('asya', k)}${svgFor('yasin', k)}</span>${esc(v)}</button>`).join('');
+}
+grid.addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (b) { setScene(b.dataset.s); scenesEl.querySelector(`[data-s="${b.dataset.s}"]`)?.scrollIntoView({ inline: 'center', block: 'nearest' }); } });
+
+function setScene(k) {
+  st.scene = k;
+  for (const b of document.querySelectorAll('[data-s]')) b.setAttribute('aria-pressed', b.dataset.s === k);
+  update(false);
+}
+
+let gridTimer;
+function update(regrid = true) {
+  for (const w of ['yasin', 'asya']) {
+    const c = st.cats[w], lv = C.fatFromFilms(c.films);
+    document.getElementById(`art-${w}`).innerHTML = svgFor(w, st.scene);
+    document.getElementById(`lvl-${w}`).textContent = lv.ad;
+    document.getElementById(`fn-${w}`).textContent = c.films;
+    document.getElementById(`fr-${w}`).value = c.films;
+    document.getElementById(`nx-${w}`).textContent = lv.next ? `${lv.next.kalan} film sonra ${C.LEVELS.find(l => l.key === lv.next.level).ad.toLowerCase()} olur` : 'Son seviye: somun kedi';
+  }
+  document.getElementById('out').textContent = JSON.stringify({ asya: st.cats.asya.profile, yasin: st.cats.yasin.profile }, null, 2);
+  save();
+  clearTimeout(gridTimer);
+  gridTimer = setTimeout(drawGrid, regrid ? 0 : 250);
+}
+
+document.getElementById('copy').addEventListener('click', async () => {
+  const msg = document.getElementById('copied');
+  try { await navigator.clipboard.writeText(document.getElementById('out').textContent); msg.textContent = 'Kopyalandı'; }
+  catch (e) { msg.textContent = 'Kopyalanamadı, metni elle seçebilirsin'; }
+});
+
+update();
+}
+</script>
+</body>
+</html>

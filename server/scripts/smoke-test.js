@@ -1,0 +1,139 @@
+// Uçtan uca test: node scripts/smoke-test.js
+// Gerçek veritabanının KOPYASINDA çalışır, push göndermez (dry-run).
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const src = path.join(__dirname, '..', 'data', 'yasya.db');
+const tmp = path.join(os.tmpdir(), `yasya-test-${Date.now()}.db`);
+if (fs.existsSync(src)) fs.copyFileSync(src, tmp);
+process.env.DB_PATH = tmp; process.env.PUSH_DRY_RUN = '1'; process.env.PORT = String(20000 + Math.floor(Math.random() * 20000));
+
+const server = require('../app');
+const { makeCode } = require('./pair');
+const base = `http://127.0.0.1:${process.env.PORT}`;
+let pass = 0, failN = 0;
+const ok = (cond, msg, extra) => { if (cond) { pass++; console.log('  ✓', msg); } else { failN++; console.log('  ✗', msg, extra !== undefined ? JSON.stringify(extra).slice(0, 300) : ''); } };
+async function call(tok, method, p, body) {
+  const r = await fetch(base + p, { method, headers: { 'content-type': 'application/json', ...(tok ? { authorization: `Bearer ${tok}` } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  const ct = r.headers.get('content-type') || '';
+  return { status: r.status, body: ct.includes('json') ? await r.json() : await r.text() };
+}
+
+(async () => {
+  await new Promise(r => server.on('listening', r));
+  console.log('Eşleştirme');
+  const A = (await call(null, 'POST', '/auth/pair', { code: makeCode('asya') })).body;
+  const Y = (await call(null, 'POST', '/auth/pair', { code: makeCode('yasin') })).body;
+  ok(A.user === 'asya' && A.token, 'Asya eşleşti'); ok(Y.user === 'yasin' && Y.token, 'Yasin eşleşti');
+  ok((await call(null, 'GET', '/me')).status === 401, 'token olmadan 401');
+  ok((await call(null, 'POST', '/auth/pair', { code: 'XXXXXX' })).status === 403, 'yanlış kod 403');
+  const a = A.token, y = Y.token;
+  ok((await call(a, 'POST', '/devices', { token: 'fcm-test-token', kind: 'fcm' })).status === 200, 'Asya FCM cihazı');
+  ok((await call(y, 'POST', '/devices', { token: 'apns-test', kind: 'apns', env: 'sandbox' })).status === 200, 'Yasin APNs cihazı');
+  await call(y, 'POST', '/devices', { token: 'apns-widget-test', kind: 'apns_widget', env: 'sandbox' });
+
+  console.log('Dürtme');
+  let r = await call(y, 'POST', '/poke', { kind: 'op' });
+  ok(r.status === 200 && r.body.held === false, 'Yasin öpücük yolladı', r.body);
+  ok((await call(y, 'POST', '/poke', { kind: 'durt' })).status === 429, 'hızlı ikinci dürtme 429');
+  ok((await call(a, 'GET', '/pokes')).body.unseen === 1, 'Asya 1 görülmemiş dürtme');
+  await call(a, 'PUT', '/me/quiet', { on: true, start: '00:00', end: '23:59' });
+  r = await call(y, 'POST', '/poke', { kind: 'saril' }).catch(e => ({ body: e }));
+  await new Promise(res => setTimeout(res, 2100));
+  r = await call(y, 'POST', '/poke', { kind: 'saril' });
+  ok(r.body.held === true, 'sessiz saatte dürtme bekletildi', r.body);
+  await call(a, 'PUT', '/me/quiet', { on: false });
+
+  console.log('Yemek');
+  for (const k of ['ev', 'siparis', 'tatli', 'kahve']) await call(a, 'POST', '/food', { kind: k, place: k === 'siparis' ? 'Burger yeri' : undefined, amount: k === 'siparis' ? 320 : undefined });
+  r = await call(y, 'POST', '/food', { kind: 'disarida', place: 'Kadıköy balıkçı' });
+  ok(r.body.weight?.counter === 'food', 'yemek kaydı + kilo', r.body);
+  ok((await call(a, 'POST', '/food', { kind: 'pizza' })).status === 400, 'geçersiz tür 400');
+  r = await call(a, 'GET', '/food/stats?days=7');
+  ok(r.body.per.asya.total === 4 && r.body.per.asya.spent === 320 && r.body.obur === 'asya', 'istatistik + en obur', r.body.per.asya);
+
+  console.log('Adım');
+  await call(a, 'POST', '/steps', { steps: 6400 });
+  r = await call(y, 'POST', '/steps', { steps: 10250 });
+  ok(r.body.steps === 10250, 'Yasin 10.250 adım');
+  ok((await call(y, 'POST', '/steps', { steps: 900 })).body.steps === 10250, 'adım geri düşmez');
+  r = await call(a, 'GET', '/steps?days=7');
+  ok(r.body.today.leader === 'yasin' && r.body.series.length === 7, 'adım yarışı', r.body.today);
+
+  console.log('Konum ve yerler');
+  r = await call(a, 'POST', '/location', { lat: 40.9903, lng: 29.0291, accuracy: 20 });
+  ok(r.body.district === 'Kadıköy', 'Asya Kadıköy', r.body);
+  r = await call(y, 'POST', '/location', { lat: 41.0430, lng: 29.0080, accuracy: 20 });
+  ok(r.body.district === 'Beşiktaş' && r.body.distance.km > 4 && r.body.distance.km < 8, 'Yasin Beşiktaş, mesafe km', r.body.distance);
+  r = await call(y, 'POST', '/places', { name: 'Moda sahili', lat: 40.9818, lng: 29.0245, note: 'gün batımı' });
+  ok(r.body.district === 'Kadıköy' && r.body.status === 'gidilecek', 'buraya gidelim pini', r.body);
+  const placeId = r.body.id;
+  await call(a, 'POST', '/location/hide', { minutes: 30 });
+  ok((await call(y, 'GET', '/location')).body.partner.hidden === true, 'Asya konumu gizledi');
+  await call(a, 'POST', '/location/hide', { minutes: 0 });
+  ok((await call(y, 'GET', '/location')).body.partner.district === 'Kadıköy', 'gizleme kalktı');
+  // birlikte Moda'da 20+ dk: ziyaret başlangıcını geriye alıp onaylatıyoruz
+  await call(a, 'POST', '/location', { lat: 40.9819, lng: 29.0246 });
+  r = await call(y, 'POST', '/location', { lat: 40.9817, lng: 29.0243 });
+  ok(r.body.distance.together === true && r.body.visit, 'birlikteler, ziyaret açıldı', r.body);
+  require('../src/core').run('UPDATE visits SET started_at = ?', new Date(Date.now() - 25 * 60000).toISOString());
+  r = await call(a, 'POST', '/location', { lat: 40.9818, lng: 29.0245 });
+  ok(r.body.visit?.confirmed && r.body.visit.place === 'Moda sahili', 'ziyaret onaylandı, pin "gittik" oldu', r.body.visit);
+  ok((await call(a, 'GET', '/places?status=gittik')).body.some(p => p.id === placeId), 'yer durumu gittik');
+  r = await call(a, 'GET', '/map');
+  ok(r.body.people.length === 2 && r.body.visits.length >= 1, 'harita verisi');
+
+  console.log('Ortak yavru');
+  const p0 = (await call(a, 'GET', '/pet')).body;
+  const p1 = (await call(a, 'POST', '/pet/feed')).body;
+  ok(p1.hunger >= Math.min(100, p0.hunger), 'mama verildi', { p0, p1 });
+  ok((await call(a, 'GET', '/pet.svg')).body.startsWith('<svg'), 'yavru SVG');
+  ok((await call(y, 'PUT', '/pet', { name: 'Mısır', fur: 'calico' })).body.name === 'Mısır', 'yavruya isim');
+
+  console.log('Kediler');
+  r = await call(a, 'GET', '/cats/asya');
+  ok(r.body.weights.film.value > 200 && r.body.weights.food.counter === 'food' && r.body.weights.steps.counter === 'steps', 'üç ayrı kilo', r.body.weights);
+  ok(r.body.weights.film.fat !== r.body.weights.food.fat || r.body.weights.food.fat !== r.body.weights.steps.fat, 'kilolar birbirinden bağımsız');
+  for (const c of ['film', 'food', 'steps']) ok((await call(a, 'GET', `/cats/asya/${c}.svg`)).body.startsWith('<svg'), `${c} kedisi SVG`);
+  ok((await fetch(`${base}/cats/yasin/film.svg?t=${y}`)).status === 200, 'SVG ?t= ile yükleniyor');
+  ok((await call(a, 'PUT', '/cats/me/profile', { hat: 'tac', neck: 'papyon' })).body.hat === 'tac', 'profil güncellendi');
+  ok((await call(a, 'PUT', '/cats/me/profile', { hat: 'sombrero' })).status === 400, 'geçersiz şapka 400');
+  ok((await call(a, 'POST', '/cats/me/state', { scene: 'ders', minutes: 60 })).body.scene === 'ders', 'elle durum');
+  ok((await call(y, 'GET', '/cats/asya')).body.scene.film.scene === 'ders', 'durum diğer tarafta görünüyor');
+  await call(a, 'POST', '/exams', { title: 'Lineer cebir', at: new Date(Date.now() + 36 * 3600000).toISOString() });
+  await call(a, 'POST', '/cats/me/state', { scene: 'normal' });
+
+  console.log('Filmler ve widget');
+  r = await call(a, 'GET', '/films/tonight?max=120');
+  ok(r.body.name && r.body.runtime <= 120 && Array.isArray(r.body.reasons), 'bu akşam ne izlesek', { name: r.body.name, reasons: r.body.reasons });
+  ok((await call(y, 'GET', '/films/crossover')).body.some(f => /White Chicks/.test(f.name)), 'senin listende Asya izlemiş');
+  ok((await call(a, 'GET', '/films/race')).body.leader === 'asya', 'film yarışı');
+  r = await call(a, 'GET', '/widgets/summary');
+  const s = r.body;
+  ok(s.me === 'asya' && s.cats.yasin.weights && s.location.distance && s.pet.name === 'Mısır' && s.films.race, 'widget özeti tek istekte');
+  ok(s.cats.asya.scene.film === 'ozledim', 'yeni dürtüldü -> özledim (10 dk)', s.cats.asya.scene);
+  const core = require('../src/core');
+  core.run('UPDATE pokes SET created_at = ?', new Date(Date.now() - 20 * 60000).toISOString());
+  core.run('UPDATE food_logs SET created_at = ?', new Date(Date.now() - 90 * 60000).toISOString());
+  r = await call(a, 'GET', '/cats/asya');
+  ok(r.body.scene.film.scene === 'final_haftasi', 'sınav yakın -> final haftası', r.body.scene.film);
+  ok((await call(a, 'GET', '/cats/yasin')).body.scene.steps.scene === 'normal', 'adım kedisi durumu');
+
+  console.log('Periyodik işler ve RSS ayrıştırma');
+  await require('./tick').main();
+  ok(true, 'tick çalıştı');
+  const { parse } = require('./sync-letterboxd');
+  const sample = `<rss><channel><item><title>Primetime, 2026 - ★★★★</title><link>https://letterboxd.com/asyattkkk/film/primetime-2026/</link>
+    <letterboxd:watchedDate>2026-11-02</letterboxd:watchedDate><letterboxd:rewatch>No</letterboxd:rewatch><letterboxd:filmTitle>Primetime</letterboxd:filmTitle>
+    <letterboxd:filmYear>2026</letterboxd:filmYear><letterboxd:memberRating>4.0</letterboxd:memberRating><tmdb:movieId>1375441</tmdb:movieId>
+    <description><![CDATA[ <p><img src="https://a.ltrbxd.com/resized/x.jpg"/></p> <p>Harika bir film &amp; çok iyi</p> ]]></description></item></channel></rss>`;
+  const it = parse(sample, 'asyattkkk')[0];
+  ok(it.slug === 'primetime-2026' && it.rating === 4 && it.text === 'Harika bir film & çok iyi' && it.poster, 'RSS öğesi doğru ayrıştı', it);
+  const dry = require('../src/core').q(`SELECT COUNT(*) n FROM events WHERE type = 'push_dry_run'`)[0].n;
+  ok(dry > 5, `push dry-run kayıtları (${dry})`);
+
+  console.log(`\n${pass} başarılı, ${failN} başarısız`);
+  server.close(); fs.rmSync(tmp, { force: true }); for (const s of ['-wal', '-shm']) fs.rmSync(tmp + s, { force: true });
+  process.exit(failN ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

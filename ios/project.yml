@@ -1,0 +1,84 @@
+# Yasya iOS projesi — XcodeGen ile üretilir (Mac gerekmez, GitHub Actions'ta `xcodegen generate`)
+# Paket kimliklerini değiştirmek istersen sadece aşağıdaki iki satırı ve Shared/Config.swift'teki appGroup'u düzenle.
+name: Yasya
+options:
+  bundleIdPrefix: com.yasin
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+    CODE_SIGN_STYLE: Automatic
+    TARGETED_DEVICE_FAMILY: "1"
+    ENABLE_PREVIEWS: YES
+
+targets:
+  Yasya:
+    type: application
+    platform: iOS
+    scheme: {}
+    sources:
+      - path: App
+      - path: Shared
+      - path: Resources
+        optional: true
+    entitlements:
+      path: App/Yasya.entitlements
+      properties:
+        aps-environment: production
+        com.apple.security.application-groups: [group.com.yasin.yasya]
+        com.apple.developer.healthkit: true
+        com.apple.developer.healthkit.access: []
+        com.apple.developer.healthkit.background-delivery: true
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Yasya
+        LSApplicationCategoryType: public.app-category.lifestyle
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        ITSAppUsesNonExemptEncryption: false
+        UIBackgroundModes: [remote-notification, location, fetch]
+        BGTaskSchedulerPermittedIdentifiers: [com.yasin.yasya.refresh]
+        NSHealthShareUsageDescription: Günlük adımların Asya'yla karşılaştırılsın ve kediniz ona göre kilo alsın diye.
+        NSCameraUsageDescription: Günün fotoğrafını çekmek için.
+        NSLocationWhenInUseUsageDescription: Haritada ikinizin nerede olduğunu ve aradaki mesafeyi göstermek için.
+        NSLocationAlwaysAndWhenInUseUsageDescription: Uygulama kapalıyken de semt değişince mesafe ve buluşma damgaları güncellensin diye.
+        UIAppFonts: [Poppins-Regular.ttf, Poppins-Medium.ttf, Poppins-SemiBold.ttf, Poppins-Bold.ttf, Poppins-ExtraBold.ttf]
+        UIUserInterfaceStyle: Light
+        CFBundleURLTypes:
+          - CFBundleURLName: com.yasin.yasya
+            CFBundleURLSchemes: [yasya]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.yasin.yasya
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_KEY_CFBundleDisplayName: Yasya
+    dependencies:
+      - target: YasyaWidgets
+
+  YasyaWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Widgets
+      - path: Shared
+      - path: Resources/Fonts
+        optional: true
+    entitlements:
+      path: Widgets/YasyaWidgets.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.yasin.yasya]
+    info:
+      path: Widgets/Info.plist
+      properties:
+        CFBundleDisplayName: Yasya
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+        UIAppFonts: [Poppins-Regular.ttf, Poppins-Medium.ttf, Poppins-SemiBold.ttf, Poppins-Bold.ttf, Poppins-ExtraBold.ttf]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.yasin.yasya.widgets

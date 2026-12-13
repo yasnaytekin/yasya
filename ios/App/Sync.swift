@@ -1,0 +1,97 @@
+import Foundation
+import HealthKit
+import CoreLocation
+
+/// HealthKit'ten bugünkü (ve dünkü) adımı sunucuya gönderir.
+final class HealthSync {
+    static let shared = HealthSync()
+    private let store = HKHealthStore()
+    private let type = HKQuantityType(.stepCount)
+
+    func authorize() async {
+        guard HKHealthStore.isHealthDataAvailable() else { return }
+        try? await store.requestAuthorization(toShare: [], read: [type])
+        try? await store.enableBackgroundDelivery(for: type, frequency: .hourly)
+        let q = HKObserverQuery(sampleType: type, predicate: nil) { _, done, _ in
+            Task { await self.sync(); done() }
+        }
+        store.execute(q)
+    }
+
+    func sync() async {
+        guard Store.isPaired, HKHealthStore.isHealthDataAvailable() else { return }
+        let cal = Config.istanbul
+        let today = cal.startOfDay(for: .now)
+        for offset in [-1, 0] {
+            guard let start = cal.date(byAdding: .day, value: offset, to: today),
+                  let end = cal.date(byAdding: .day, value: 1, to: start) else { continue }
+            let n = await steps(from: start, to: min(end, .now))
+            let f = DateFormatter(); f.calendar = cal; f.timeZone = cal.timeZone; f.dateFormat = "yyyy-MM-dd"
+            if n > 0 { try? await API.shared.steps(n, day: f.string(from: start)) }
+        }
+    }
+
+    private func steps(from: Date, to: Date) async -> Int {
+        await withCheckedContinuation { c in
+            let pred = HKQuery.predicateForSamples(withStart: from, end: to, options: .strictStartDate)
+            let q = HKStatisticsQuery(quantityType: type, quantitySamplePredicate: pred, options: .cumulativeSum) { _, r, _ in
+                c.resume(returning: Int(r?.sumQuantity()?.doubleValue(for: .count()) ?? 0))
+            }
+            store.execute(q)
+        }
+    }
+}
+
+/// Önemli konum değişikliklerinde (yaklaşık 500 m) sunucuya konum yollar; pili yormaz.
+final class LocationSync: NSObject, CLLocationManagerDelegate {
+    static let shared = LocationSync()
+    private let manager = CLLocationManager()
+    private var lastSent: Date = .distantPast
+
+    override init() {
+        super.init()
+        manager.delegate = self
+        manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
+        manager.pausesLocationUpdatesAutomatically = true
+    }
+
+    /// Son 15 dakikadaki konum (haber verirken semti eklemek için)
+    var recent: CLLocation? {
+        guard let l = manager.location, Date().timeIntervalSince(l.timestamp) < 15 * 60 else { return nil }
+        return l
+    }
+
+    /// Kullanıcı haritada "konumumu paylaş" deyince
+    func start() {
+        switch manager.authorizationStatus {
+        case .notDetermined: manager.requestWhenInUseAuthorization()
+        case .authorizedWhenInUse: manager.requestAlwaysAuthorization(); manager.requestLocation()
+        default: resume()
+        }
+    }
+
+    func resume() {
+        guard Store.isPaired else { return }
+        switch manager.authorizationStatus {
+        case .authorizedAlways:
+            manager.startMonitoringSignificantLocationChanges()
+            manager.requestLocation()
+        case .authorizedWhenInUse:
+            manager.requestLocation()
+        default: break
+        }
+    }
+
+    func locationManagerDidChangeAuthorization(_ m: CLLocationManager) {
+        if m.authorizationStatus == .authorizedWhenInUse { m.requestAlwaysAuthorization() }
+        resume()
+    }
+
+    func locationManager(_ m: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        guard let l = locations.last, Date().timeIntervalSince(lastSent) > 60 else { return }
+        lastSent = .now
+        Task { try? await API.shared.location(lat: l.coordinate.latitude, lng: l.coordinate.longitude, accuracy: l.horizontalAccuracy) }
+    }
+
+    func locationManager(_ m: CLLocationManager, didFailWithError error: Error) {}
+}

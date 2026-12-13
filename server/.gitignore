@@ -1,0 +1,9 @@
+data/*.db
+data/*.db-wal
+data/*.db-shm
+data/*.json
+node_modules/
+.env
+secrets/
+*.p8
+data/photos/
