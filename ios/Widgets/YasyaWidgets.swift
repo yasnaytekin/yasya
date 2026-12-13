@@ -51,13 +51,13 @@ struct YasyaProvider: TimelineProvider {
         var images: [String: UIImage] = [:]
         for u in ["asya", "yasin"] { for k in ["film", "food", "steps"] { if let d = Store.image("\(u)-\(k)"), let i = UIImage(data: d) { images["\(u)-\(k)"] = i } } }
         if let petImg { images["pet"] = petImg }
-        func poster(_ url: String?) async -> UIImage? {
+        func fetchPoster(_ url: String?) async -> UIImage? {
             guard let d = await Store.cachedImageData(url) else { return nil }
             return UIImage(data: d)?.preparingThumbnail(of: CGSize(width: 120, height: 180))
         }
-        if let i = await poster(s?.films?.tonight?.poster_url) { images["tonight"] = i }
-        if let i = await poster(s?.films?.lastNight?.poster_url) { images["lastNight"] = i }
-        for (n, c) in (s?.films?.crossover ?? []).prefix(4).enumerated() { if let i = await poster(c.poster_url) { images["cross\(n)"] = i } }
+        if let i = await fetchPoster(s?.films?.tonight?.poster_url) { images["tonight"] = i }
+        if let i = await fetchPoster(s?.films?.lastNight?.poster_url) { images["lastNight"] = i }
+        for (n, c) in (s?.films?.crossover ?? []).prefix(4).enumerated() { if let i = await fetchPoster(c.poster_url) { images["cross\(n)"] = i } }
         return YasyaEntry(date: .now, summary: s, poster: poster, petImage: petImg, stepsCat: cat, myPhoto: mine, partnerPhoto: theirs, images: images)
     }
 }
