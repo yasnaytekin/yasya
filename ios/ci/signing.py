@@ -24,20 +24,32 @@ def token():
     kid = os.environ["ASC_KEY_ID"]
     key = (pathlib.Path.home() / "private_keys" / f"AuthKey_{kid}.p8").read_text()
     now = int(time.time())
-    return jwt.encode({"iss": os.environ["ASC_ISSUER_ID"], "iat": now, "exp": now + 1000, "aud": "appstoreconnect-v1"},
+    # saat kaymasına karşı iat biraz geriden; ömür 20 dakikanın altında
+    return jwt.encode({"iss": os.environ["ASC_ISSUER_ID"], "iat": now - 60, "exp": now + 900, "aud": "appstoreconnect-v1"},
                       key, algorithm="ES256", headers={"kid": kid, "typ": "JWT"})
 
 
-def api(method, path, body=None):
-    req = urllib.request.Request(API + path, method=method, data=json.dumps(body).encode() if body else None,
-                                 headers={"Authorization": f"Bearer {token()}", "Content-Type": "application/json"})
-    try:
-        with urllib.request.urlopen(req) as r:
-            raw = r.read()
-            return json.loads(raw) if raw else {}
-    except urllib.error.HTTPError as e:
-        msg = e.read().decode(errors="replace")
-        raise SystemExit(f"App Store Connect API {method} {path} -> {e.code}\n{msg}")
+def api(method, path, body=None, tries=5):
+    path = path.replace("[", "%5B").replace("]", "%5D")
+    for attempt in range(1, tries + 1):
+        req = urllib.request.Request(API + path, method=method, data=json.dumps(body).encode() if body else None,
+                                     headers={"Authorization": f"Bearer {token()}", "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                raw = r.read()
+                return json.loads(raw) if raw else {}
+        except urllib.error.HTTPError as e:
+            msg = e.read().decode(errors="replace")
+            # Apple ara sıra geçerli jetona da 401 / 5xx dönebiliyor: yeni jetonla tekrar dene
+            if e.code in (401, 429, 500, 502, 503, 504) and attempt < tries:
+                print(f"  {method} {path} -> {e.code}, {attempt}. deneme, tekrar deneniyor…", flush=True)
+                time.sleep(3 * attempt)
+                continue
+            raise SystemExit(f"App Store Connect API {method} {path} -> {e.code}\n{msg}")
+        except urllib.error.URLError as e:
+            if attempt < tries:
+                time.sleep(3 * attempt); continue
+            raise SystemExit(f"App Store Connect API {method} {path} -> {e}")
 
 
 def sh(*cmd, **kw):
