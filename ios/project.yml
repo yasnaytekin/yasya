@@ -65,6 +65,8 @@ targets:
       configs:
         Release:
           PROVISIONING_PROFILE_SPECIFIER: "$(YASYA_APP_PROFILE)"
+          CODE_SIGN_STYLE: Manual
+          CODE_SIGN_IDENTITY: "Apple Distribution"
     dependencies:
       - target: YasyaWidgets
 
@@ -93,3 +95,5 @@ targets:
       configs:
         Release:
           PROVISIONING_PROFILE_SPECIFIER: "$(YASYA_WIDGET_PROFILE)"
+          CODE_SIGN_STYLE: Manual
+          CODE_SIGN_IDENTITY: "Apple Distribution"
