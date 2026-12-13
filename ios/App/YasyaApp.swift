@@ -30,6 +30,8 @@ final class AppModel: ObservableObject {
     @Published var summary: Summary? = Store.lastSummary
     @Published var error: String?
     @Published var busy = false
+    /// kedi resimleri yeniden çizilince artar; resimli görünümler kendini yeniler
+    @Published var imageVersion = 0
 
     var me: String { Store.me ?? summary?.me ?? "yasin" }
     var partner: String { me == "asya" ? "yasin" : "asya" }
@@ -50,6 +52,7 @@ final class AppModel: ObservableObject {
             summary = try await API.shared.summary()
             error = nil
             await CatRenderer.shared.renderAll()
+            imageVersion += 1
             Widgets.reload()
         } catch { self.error = error.localizedDescription }
     }

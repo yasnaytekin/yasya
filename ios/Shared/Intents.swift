@@ -49,3 +49,26 @@ struct StatusIntent: AppIntent {
         return .result()
     }
 }
+
+struct PetActionIntent: AppIntent {
+    static var title: LocalizedStringResource = "Mısır'la ilgilen"
+    @Parameter(title: "Eylem") var action: String
+    init() { action = "feed" }
+    init(action: String) { self.action = action }
+    func perform() async throws -> some IntentResult {
+        try await API.shared.feedPet(action)
+        _ = try? await API.shared.summary()
+        WidgetCenter.shared.reloadAllTimelines()
+        return .result()
+    }
+}
+
+/// "Başka öner" gibi düğmeler: sadece yeni veri çekip widget'ı yeniler
+struct RefreshIntent: AppIntent {
+    static var title: LocalizedStringResource = "Yenile"
+    func perform() async throws -> some IntentResult {
+        _ = try? await API.shared.summary()
+        WidgetCenter.shared.reloadAllTimelines()
+        return .result()
+    }
+}

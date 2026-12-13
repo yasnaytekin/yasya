@@ -1,0 +1,245 @@
+import SwiftUI
+
+// MARK: - Yemek: tabaklar + "Yasya lokantası" adisyonu
+
+struct FoodView: View {
+    @EnvironmentObject var m: AppModel
+    @State private var stats: FoodStats?
+    @State private var flash: FoodKind?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .bottom) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("Ne yedin?").font(.pop(28, .heavy)).tracking(-0.8)
+                        Text("Her porsiyon kediye bir lokma").font(.pop(13)).foregroundStyle(Color.mute)
+                    }
+                    Spacer()
+                    HStack(spacing: -14) { CatImage(key: "asya-food", height: 77); CatImage(key: "yasin-food", height: 77) }
+                }
+                .padding(.top, 14)
+
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 3), spacing: 12) {
+                    ForEach(FoodKind.allCases) { k in plate(k) }
+                }
+                .padding(.top, 12)
+
+                receipt.padding(.top, 22).padding(.horizontal, 6)
+            }
+            .padding(.horizontal, 16).padding(.bottom, 24)
+        }
+        .scrollIndicators(.hidden)
+        .background(Color.paper.ignoresSafeArea())
+        .task { await load() }
+        .refreshable { await load() }
+    }
+
+    func plate(_ k: FoodKind) -> some View {
+        let hot = flash == k || (k == .siparis && flash == nil)
+        return Button {
+            flash = k
+            m.run { try await API.shared.logFood(k); await load() }
+        } label: {
+            VStack(spacing: 0) {
+                Text(k.title).font(.pop(k.title.count > 9 ? 12 : 13, .bold)).lineLimit(1).minimumScaleFactor(0.8)
+                Text("\(k.lokma) lokma").font(.pop(10, .semibold)).foregroundStyle(Color.mute)
+            }
+            .foregroundStyle(Color.ink)
+            .frame(width: 100, height: 100)
+            .background(Circle().fill(.white))
+            .overlay(Circle().stroke(hot ? Color.leaf : Color.kraft, lineWidth: 7))
+            .overlay(Circle().inset(by: 4.5).stroke(hot ? Color(hex: 0xDCE8D6) : Color(hex: 0xF3ECDF), lineWidth: 2))
+        }
+        .buttonStyle(.plain)
+    }
+
+    var receipt: some View {
+        let a = stats?.per["asya"], y = stats?.per["yasin"]
+        let total = (a?.score ?? 0) + (y?.score ?? 0)
+        return VStack(spacing: 0) {
+            Text("Yasya lokantası").font(.pop(16, .heavy))
+            Text("Adisyon · \(rangeText)").font(.pop(11)).foregroundStyle(Color.mute)
+            dash.padding(.top, 10).padding(.bottom, 6)
+            row("Asya", "\(fmt(a?.score)) lokma")
+            row("Yasin", "\(fmt(y?.score)) lokma")
+            row("Sipariş", "\(a?.byKind["siparis"] ?? 0) · \(y?.byKind["siparis"] ?? 0)")
+            row("Harcama", "\((a?.spent ?? 0).tr) · \((y?.spent ?? 0).tr) ₺")
+            row("Birlikte yenen", "\(stats?.togetherMeals ?? 0) öğün")
+            dash.padding(.vertical, 6)
+            HStack { Text("Toplam").font(.pop(14, .heavy)); Spacer(); Text("\(fmt(total)) lokma").font(.pop(14, .heavy)) }
+        }
+        .foregroundStyle(Color.ink)
+        .padding(.horizontal, 18).padding(.top, 16).padding(.bottom, 18)
+        .background(Zigzag().fill(.white))
+        .overlay(alignment: .topTrailing) {
+            if let o = stats?.obur {
+                VStack(spacing: 0) {
+                    Text("En obur").font(.pop(10, .bold))
+                    Text(m.name(o)).font(.pop(18, .heavy))
+                    Text("bu hafta").font(.pop(9, .semibold))
+                }
+                .foregroundStyle(Color.burg).frame(width: 76, height: 76)
+                .background(Circle().fill(.white.opacity(0.85)))
+                .overlay(Circle().stroke(Color.burg, lineWidth: 3))
+                .rotationEffect(.degrees(-14)).offset(x: 10, y: -18)
+            }
+        }
+    }
+    var dash: some View { DashLine().stroke(Color.kraft, style: StrokeStyle(lineWidth: 2, dash: [5, 4])).frame(height: 2) }
+    func row(_ a: String, _ b: String) -> some View {
+        HStack(alignment: .lastTextBaseline, spacing: 6) {
+            Text(a).font(.pop(13, .semibold))
+            DashLine().stroke(Color(hex: 0xC9BFAE), style: StrokeStyle(lineWidth: 2, dash: [1, 3])).frame(height: 2).offset(y: -4)
+            Text(b).font(.pop(13, .bold))
+        }
+        .frame(height: 26)
+    }
+    var rangeText: String {
+        let cal = Config.istanbul, end = Date(), start = cal.date(byAdding: .day, value: -6, to: end)!
+        let f = DateFormatter(); f.locale = Locale(identifier: "tr_TR"); f.timeZone = cal.timeZone; f.dateFormat = "d"
+        let f2 = DateFormatter(); f2.locale = f.locale; f2.timeZone = cal.timeZone; f2.dateFormat = "d MMMM"
+        return "\(f.string(from: start))–\(f2.string(from: end))"
+    }
+    func load() async { stats = try? await API.shared.foodStats() }
+}
+
+struct DashLine: Shape { func path(in r: CGRect) -> Path { Path { p in p.move(to: CGPoint(x: 0, y: r.midY)); p.addLine(to: CGPoint(x: r.maxX, y: r.midY)) } } }
+
+/// Fiş: alt kenarı tırtıklı beyaz kâğıt
+struct Zigzag: Shape {
+    func path(in r: CGRect) -> Path {
+        Path { p in
+            p.move(to: .zero); p.addLine(to: CGPoint(x: r.maxX, y: 0)); p.addLine(to: CGPoint(x: r.maxX, y: r.maxY))
+            var x = r.maxX; var down = false
+            while x > 0 { x -= 6; down.toggle(); p.addLine(to: CGPoint(x: max(0, x), y: r.maxY + (down ? 8 : 0))) }
+            p.closeSubpath()
+        }
+    }
+}
+
+// MARK: - Adım yarışı: pist, sayaçlar, son 7 gün
+
+struct StepsView: View {
+    @EnvironmentObject var m: AppModel
+    @State private var stats: StepsStats?
+    let goal = 10000.0
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Adım yarışı").font(.pop(28, .heavy)).tracking(-0.8)
+                    Text("Bitiş çizgisi 10.000 adım · yürüdükçe kedi incelir").font(.pop(13)).foregroundStyle(Color.mute)
+                }
+                .padding(.top, 14)
+                track
+                HStack(spacing: 8) { counter("yasin"); counter("asya") }
+                week
+            }
+            .padding(.horizontal, 16).padding(.bottom, 24)
+        }
+        .scrollIndicators(.hidden)
+        .background(Color.paper.ignoresSafeArea())
+        .task { await load() }
+        .refreshable { await HealthSync.shared.sync(); await load() }
+    }
+
+    func steps(_ u: String) -> Int { u == "asya" ? (stats?.today.asya ?? m.summary?.steps?.today?["asya"] ?? 0) : (stats?.today.yasin ?? m.summary?.steps?.today?["yasin"] ?? 0) }
+
+    var track: some View {
+        GeometryReader { g in
+            let w = g.size.width, h = g.size.height
+            let rx = (w - 64) / 2, ry = (h - 64) / 2, c = CGPoint(x: w / 2, y: h / 2)
+            ZStack {
+                Color.sage
+                Capsule().stroke(Color(hex: 0xC9A07A), lineWidth: 28).frame(width: w - 64, height: h - 64)
+                Capsule().stroke(Color.white.opacity(0.8), style: StrokeStyle(lineWidth: 2, dash: [8, 7])).frame(width: w - 64, height: h - 64)
+                Capsule().fill(Color(hex: 0xDCE6CF)).frame(width: w - 120, height: h - 120)
+                // bitiş çizgisi (tepe, ortanın biraz solu)
+                Checker().frame(width: 12, height: 28).position(x: c.x - 40, y: 32)
+                VStack(spacing: 0) {
+                    Text("Aradaki fark").font(.pop(12, .semibold)).foregroundStyle(Color.darkLeaf)
+                    Text((stats?.today.gap ?? 0).tr).font(.pop(30, .heavy)).foregroundStyle(Color.ink)
+                    Text("adım").font(.pop(12, .semibold)).foregroundStyle(Color.darkLeaf)
+                }
+                runner("asya", c: c, rx: rx, ry: ry)
+                runner("yasin", c: c, rx: rx, ry: ry)
+            }
+        }
+        .frame(height: 244)
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+    }
+
+    func runner(_ u: String, c: CGPoint, rx: CGFloat, ry: CGFloat) -> some View {
+        // bitiş çizgisinden saat yönünde ilerler
+        let t = min(1, Double(steps(u)) / goal)
+        let start = -Double.pi / 2 - 0.25
+        let a = start + 2 * .pi * t
+        let p = CGPoint(x: c.x + rx * cos(a), y: c.y + ry * sin(a))
+        return CatImage(key: "\(u)-steps", height: 64)
+            .frame(width: 62, height: 62).background(Circle().fill(.white)).clipShape(Circle())
+            .overlay(Circle().stroke(u == "asya" ? Color.burg : Color.brown, lineWidth: 3))
+            .position(p)
+    }
+
+    func counter(_ u: String) -> some View {
+        let digits = Array(steps(u).tr)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(m.name(u)).font(.pop(13, .bold)).foregroundStyle(.white)
+                Spacer()
+                Text(stats?.weight?[u]?.label ?? "").font(.pop(11, .bold)).foregroundStyle(u == "asya" ? Color(hex: 0xE39AAE) : Color(hex: 0xE8A75A)).lineLimit(1)
+            }
+            HStack(spacing: 4) {
+                ForEach(Array(digits.enumerated()), id: \.offset) { _, ch in
+                    if ch == "." { Text(".").font(.pop(18, .heavy)).foregroundStyle(.white).frame(width: 6) }
+                    else {
+                        Text(String(ch)).font(.pop(20, .heavy)).foregroundStyle(.white)
+                            .frame(width: 26, height: 36).background(Color(hex: 0x3D312B), in: RoundedRectangle(cornerRadius: 5))
+                    }
+                }
+            }
+        }
+        .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.ink, in: RoundedRectangle(cornerRadius: 18))
+    }
+
+    var week: some View {
+        let s = stats?.series ?? []
+        let mx = Double(max(1, s.map { max($0.asya, $0.yasin) }.max() ?? 1))
+        let avg = { (u: String) -> Int in s.isEmpty ? 0 : s.map { u == "asya" ? $0.asya : $0.yasin }.reduce(0, +) / s.count }
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Son 7 gün").font(.pop(13, .bold))
+                Spacer()
+                Text("ort. \(avg("asya").tr) · \(avg("yasin").tr)").font(.pop(11, .semibold)).foregroundStyle(Color.mute)
+            }
+            HStack(alignment: .bottom, spacing: 10) {
+                ForEach(s, id: \.day) { d in
+                    HStack(alignment: .bottom, spacing: 2) {
+                        RoundedRectangle(cornerRadius: 3).fill(Color.burg).frame(height: max(4, 70 * Double(d.asya) / mx))
+                        RoundedRectangle(cornerRadius: 3).fill(Color(hex: 0xA0703E)).frame(height: max(4, 70 * Double(d.yasin) / mx))
+                    }
+                }
+            }
+            .frame(height: 72, alignment: .bottom)
+        }
+        .padding(14).background(.white, in: RoundedRectangle(cornerRadius: 18))
+    }
+
+    func load() async { stats = try? await API.shared.stepsStats() }
+}
+
+struct Checker: View {
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(0..<4, id: \.self) { r in
+                HStack(spacing: 0) {
+                    Rectangle().fill(r % 2 == 0 ? Color.ink : .white)
+                    Rectangle().fill(r % 2 == 0 ? .white : Color.ink)
+                }
+            }
+        }
+    }
+}

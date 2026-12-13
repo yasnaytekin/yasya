@@ -155,3 +155,27 @@ extension API {
     }
     func awards(_ year: String) async throws -> Awards { try await get("/club/awards?year=\(year)") }
 }
+
+// MARK: - Yemek ve adım ekranları
+
+struct FoodStats: Codable {
+    struct Per: Codable { var total: Int; var byKind: [String: Int]; var score: Double; var spent: Int; var topPlace: String? }
+    var days: Int
+    var per: [String: Per]
+    var obur: String?
+    var togetherMeals: Int
+}
+
+struct StepsStats: Codable {
+    struct Today: Codable { var asya: Int; var yasin: Int; var leader: String?; var gap: Int }
+    struct Day: Codable, Hashable { var day: String; var asya: Int; var yasin: Int }
+    struct W: Codable { var label: String? }
+    var today: Today
+    var weight: [String: W]?
+    var series: [Day]
+}
+
+extension API {
+    func foodStats() async throws -> FoodStats { try await get("/food/stats?days=7") }
+    func stepsStats() async throws -> StepsStats { try await get("/steps?days=7") }
+}

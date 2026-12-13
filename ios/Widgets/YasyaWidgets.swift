@@ -12,7 +12,10 @@ struct YasyaEntry: TimelineEntry {
     let stepsCat: UIImage?
     var myPhoto: UIImage? = nil
     var partnerPhoto: UIImage? = nil
+    /// kedi resimleri (asya-film, yasin-steps, pet…) ve afişler (tonight, lastNight, cross0…)
+    var images: [String: UIImage] = [:]
     var paired: Bool { summary != nil }
+    func img(_ k: String) -> UIImage? { images[k] }
 }
 
 struct YasyaProvider: TimelineProvider {
@@ -35,8 +38,7 @@ struct YasyaProvider: TimelineProvider {
         guard Store.isPaired else { return YasyaEntry(date: .now, summary: nil, poster: nil, petImage: nil, stepsCat: nil) }
         let s = (try? await API.shared.summary()) ?? Store.lastSummary
         var poster: UIImage?
-        if let p = s?.films?.today?.poster_url, let u = URL(string: p),
-           let res = try? await URLSession.shared.data(from: u) { poster = UIImage(data: res.0)?.preparingThumbnail(of: CGSize(width: 120, height: 180)) }
+        if let d = await Store.cachedImageData(s?.films?.today?.poster_url) { poster = UIImage(data: d)?.preparingThumbnail(of: CGSize(width: 120, height: 180)) }
         let petImg = Store.image("pet").flatMap(UIImage.init(data:))
         let leader = s?.steps?.leader ?? s?.me ?? "yasin"
         let cat = Store.image("\(leader)-steps").flatMap(UIImage.init(data:))
@@ -46,7 +48,17 @@ struct YasyaProvider: TimelineProvider {
             return UIImage(data: res.0)?.preparingThumbnail(of: CGSize(width: 160, height: 140))
         }
         let mine = await photo(s?.me), theirs = await photo(s?.partner)
-        return YasyaEntry(date: .now, summary: s, poster: poster, petImage: petImg, stepsCat: cat, myPhoto: mine, partnerPhoto: theirs)
+        var images: [String: UIImage] = [:]
+        for u in ["asya", "yasin"] { for k in ["film", "food", "steps"] { if let d = Store.image("\(u)-\(k)"), let i = UIImage(data: d) { images["\(u)-\(k)"] = i } } }
+        if let petImg { images["pet"] = petImg }
+        func poster(_ url: String?) async -> UIImage? {
+            guard let d = await Store.cachedImageData(url) else { return nil }
+            return UIImage(data: d)?.preparingThumbnail(of: CGSize(width: 120, height: 180))
+        }
+        if let i = await poster(s?.films?.tonight?.poster_url) { images["tonight"] = i }
+        if let i = await poster(s?.films?.lastNight?.poster_url) { images["lastNight"] = i }
+        for (n, c) in (s?.films?.crossover ?? []).prefix(4).enumerated() { if let i = await poster(c.poster_url) { images["cross\(n)"] = i } }
+        return YasyaEntry(date: .now, summary: s, poster: poster, petImage: petImg, stepsCat: cat, myPhoto: mine, partnerPhoto: theirs, images: images)
     }
 }
 
@@ -56,7 +68,7 @@ struct BigWidgetView: View {
     let e: YasyaEntry
     var body: some View {
         if let s = e.summary {
-            VStack(spacing: 8) {
+            VStack(spacing: 6) {
                 StatusRow(s: s, fallback: header(s))
                 PhotoRow(s: s, mine: e.myPhoto, theirs: e.partnerPhoto)
                 Grid(horizontalSpacing: 8, verticalSpacing: 8) {
@@ -64,7 +76,7 @@ struct BigWidgetView: View {
                     GridRow { PetCell(pet: s.pet, image: e.petImage); FilmCell(film: s.films?.today, poster: e.poster) }
                 }
             }
-            .padding(12)
+            .padding(10)
         } else {
             VStack(spacing: 6) {
                 Text("yasya.").font(.pop(22, .heavy)).foregroundStyle(Color.ink)
@@ -134,7 +146,7 @@ private struct FoodCell: View {
                 row("Yasin", s.food?.count("yasin") ?? 0, .leaf)
                 Spacer(minLength: 0)
                 HStack(spacing: 5) {
-                    Button(intent: LogFoodIntent(kind: .ev)) { Text("+ Ev yemeği").font(.pop(10, .bold)).foregroundStyle(Color.ink).padding(.horizontal, 8).frame(height: 26).background(Color.kraft, in: Capsule()) }
+                    Button(intent: LogFoodIntent(kind: .ev)) { Text("+ Ev").font(.pop(10, .bold)).foregroundStyle(Color.ink).padding(.horizontal, 8).frame(height: 26).background(Color.kraft, in: Capsule()) }
                     Button(intent: LogFoodIntent(kind: .siparis)) { Text("+ Sipariş").font(.pop(10, .bold)).foregroundStyle(.white).padding(.horizontal, 8).frame(height: 26).background(Color.leaf, in: Capsule()) }
                 }
                 .buttonStyle(.plain)
@@ -240,7 +252,7 @@ private struct PhotoRow: View {
                 Spacer(minLength: 2)
                 Image(systemName: "camera.fill").font(.system(size: 16)).foregroundStyle(.white).frame(width: 40, height: 40).background(Color.burg, in: Circle())
             }
-            .padding(.horizontal, 10).frame(height: 82).frame(maxWidth: .infinity)
+            .padding(.horizontal, 10).frame(height: 70).frame(maxWidth: .infinity)
             .background(Color.kraft, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
     }
@@ -260,7 +272,7 @@ private struct PhotoRow: View {
                 else if shot?.locked == true { Color(hex: 0xF1E7D6).overlay(Image(systemName: "lock.fill").font(.system(size: 13)).foregroundStyle(Color.mute)) }
                 else { Color.paper.overlay(Image(systemName: "camera").font(.system(size: 13)).foregroundStyle(Color(hex: 0xB3A899))) }
             }
-            .frame(width: 52, height: 46).clipped()
+            .frame(width: 46, height: 40).clipped()
             Text(name.uppercased(with: Locale(identifier: "tr_TR"))).font(.pop(8, .heavy)).foregroundStyle(c).frame(height: 13)
         }
         .padding([.horizontal, .top], 4).background(.white).rotationEffect(.degrees(rot))
@@ -281,8 +293,7 @@ private struct StatusRow: View {
                         }
                         Text(st.detail).font(.pop(10, .semibold)).foregroundStyle(Color.mute).lineLimit(1)
                     } else {
-                        (Text("yasya").foregroundStyle(Color.ink) + Text(".").foregroundStyle(Color.burg)).font(.pop(16, .heavy))
-                        Text(fallback).font(.pop(10, .semibold)).foregroundStyle(Color.mute).lineLimit(1)
+                        Text(fallback).font(.pop(12, .heavy)).foregroundStyle(Color.ink).lineLimit(1).minimumScaleFactor(0.8)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -297,7 +308,7 @@ private struct StatusRow: View {
                 }
             }
         }
-        .frame(height: 34).padding(.horizontal, 2)
+        .frame(height: 30).padding(.horizontal, 2)
     }
     func mine(_ k: StatusKind) -> Bool { s.status?.me?.kind == k.rawValue && s.status?.me?.fresh == true }
 }
@@ -409,6 +420,24 @@ struct YasyaWidgetBundle: WidgetBundle {
         YasyaBigWidget()
         YasyaHaberWidget()
         YasyaCounterWidget()
+        YasyaPokeSmallWidget()
+        YasyaPokesWidget()
+        YasyaTonightWidget()
+        YasyaRaceWidget()
+        YasyaCrossoverWidget()
+        MoreYasyaWidgets().body
+    }
+}
+
+struct MoreYasyaWidgets: WidgetBundle {
+    var body: some Widget {
+        YasyaFoodWidget()
+        YasyaStepsWidget()
+        YasyaPetWidget()
+        YasyaStatusWidget()
+        YasyaTicketWidget()
+        YasyaAyDonumuWidget()
+        YasyaTanismaWidget()
     }
 }
 

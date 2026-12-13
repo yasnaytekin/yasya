@@ -71,7 +71,22 @@ struct Film: Codable, Hashable {
     var reasons: [String]?
     var displayTitle: String { title ?? name ?? slug }
 }
-struct FilmsInfo: Codable { var today: Film?; var tonight: Film? }
+struct LastNight: Codable, Hashable { var slug: String; var name: String; var watched_date: String?; var asya: Double?; var yasin: Double?; var poster_url: String? }
+struct Crossover: Codable, Hashable { var slug: String; var name: String; var poster_url: String?; var rating: Double?; var seen_by: String? }
+struct RaceSide: Codable, Hashable { var films: Int; var label: String? }
+struct Race: Codable, Hashable { var asya: RaceSide; var yasin: RaceSide; var leader: String?; var gap: Int? }
+struct FilmsInfo: Codable { var today: Film?; var tonight: Film?; var lastNight: LastNight?; var crossover: [Crossover]?; var race: Race? }
+
+extension String {
+    /// "Primetime (2026)" -> "Primetime"
+    var withoutYear: String { replacingOccurrences(of: #"\s*\(\d{4}\)$"#, with: "", options: .regularExpression) }
+}
+extension PokeInfo.Last {
+    var minutesAgo: Int? {
+        guard let s = created_at, let d = ISO8601DateFormatter.flexible.date(from: s) else { return nil }
+        return max(0, Int(Date().timeIntervalSince(d) / 60))
+    }
+}
 
 struct Exam: Codable, Identifiable, Hashable {
     var id: Int
@@ -135,6 +150,18 @@ enum StatusKind: String, CaseIterable, Identifiable {
     case uyuyorum, uyandim, okula_gidiyorum, okuldan_donuyorum, yemek, film, diger
     var id: String { rawValue }
     /// SF Symbol (emoji yok, hep simge)
+    /// tasarımdaki ince çizgi simgeler
+    var outline: String {
+        switch self {
+        case .uyuyorum: "moon"
+        case .uyandim: "sun.max"
+        case .okula_gidiyorum: "book.closed"
+        case .okuldan_donuyorum: "house"
+        case .yemek: "fork.knife"
+        case .film: "film"
+        case .diger: "pencil"
+        }
+    }
     var symbol: String {
         switch self {
         case .uyuyorum: "moon.zzz.fill"

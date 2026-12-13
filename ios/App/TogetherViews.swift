@@ -16,7 +16,7 @@ struct PhotoDayView: View {
     private let cal = Config.istanbul
 
     var body: some View {
-        NavigationStack {
+        Group {
             Screen(title: "Günün fotoğrafı") {
                 todayCard
                 HStack(alignment: .firstTextBaseline) {

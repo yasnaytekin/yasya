@@ -70,6 +70,13 @@ add('GET', '/photos/:id.jpg', ({ user, params }) => {
 });
 
 // ------------------------------------------------------------------ AYLIK ALBÜM "Bu ay neler yaptık"
+// Polaroid yedeği: günün fotoğrafı yoksa ilk randevu fotoğrafı (data/cover.jpg)
+add('GET', '/cover.jpg', () => {
+  const p = path.join(path.dirname(config.dbPath), 'cover.jpg');
+  if (!fs.existsSync(p)) fail(404, 'Kapak yok');
+  return raw(fs.readFileSync(p), { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=86400' });
+});
+
 add('GET', '/album/:month', ({ user, params }) => {
   const m = params.month;
   if (!isMonth(m)) fail(400, 'Ay YYYY-AA olmalı');

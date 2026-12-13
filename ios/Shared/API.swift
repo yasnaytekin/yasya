@@ -35,6 +35,18 @@ enum Store {
     static func imageURL(_ key: String) -> URL { container.appendingPathComponent("img-\(key).png") }
     static func image(_ key: String) -> Data? { try? Data(contentsOf: imageURL(key)) }
 
+    /// Uzak resimleri (afişler) App Group'ta önbelleğe al; widget her seferinde yeniden indirmesin
+    static func cachedImageData(_ urlString: String?) async -> Data? {
+        guard let s = urlString, let url = URL(string: s) else { return nil }
+        let name = "c-" + String(s.utf8.reduce(UInt64(5381)) { ($0 &* 33) &+ UInt64($1) }, radix: 36) + ".img"
+        let file = container.appendingPathComponent(name)
+        if let d = try? Data(contentsOf: file) { return d }
+        guard let res = try? await URLSession.shared.data(from: url) else { return nil }
+        let d = res.0
+        try? d.write(to: file, options: .atomic)
+        return d
+    }
+
     static func reset() { ["server", "token", "me", "summary"].forEach { defaults.removeObject(forKey: $0) } }
 }
 
