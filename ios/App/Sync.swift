@@ -3,7 +3,7 @@ import HealthKit
 import CoreLocation
 
 /// HealthKit'ten bugünkü (ve dünkü) adımı sunucuya gönderir.
-final class HealthSync {
+final class HealthSync: @unchecked Sendable {
     static let shared = HealthSync()
     private let store = HKHealthStore()
     private let type = HKQuantityType(.stepCount)

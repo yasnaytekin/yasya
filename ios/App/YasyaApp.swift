@@ -115,7 +115,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     }
 
     /// Sunucudan gelen sessiz itme: veriyi çek, kedileri çiz, widget'ları yenile
-    func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any]) async -> UIBackgroundFetchResult {
+    nonisolated func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any]) async -> UIBackgroundFetchResult {
         guard Store.isPaired else { return .noData }
         _ = try? await API.shared.summary()
         await CatRenderer.shared.renderAll()
