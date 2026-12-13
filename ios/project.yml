@@ -45,9 +45,11 @@ targets:
         LSApplicationCategoryType: public.app-category.lifestyle
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIRequiresFullScreen: true
         ITSAppUsesNonExemptEncryption: false
         UIBackgroundModes: [remote-notification, location, fetch]
         BGTaskSchedulerPermittedIdentifiers: [com.yasin.yasya.refresh]
+        NSHealthUpdateUsageDescription: Yasya Sağlık'a veri yazmaz; bu izin yalnızca adımlarını okumak için gereken HealthKit erişiminin parçasıdır.
         NSHealthShareUsageDescription: Günlük adımların Asya'yla karşılaştırılsın ve kediniz ona göre kilo alsın diye.
         NSCameraUsageDescription: Günün fotoğrafını çekmek için.
         NSLocationWhenInUseUsageDescription: Haritada ikinizin nerede olduğunu ve aradaki mesafeyi göstermek için.
