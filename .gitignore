@@ -10,3 +10,5 @@ server/data/*.db*
 server/data/photos/
 server/secrets/
 node_modules/
+sunucuya-yukle/
+android-config/

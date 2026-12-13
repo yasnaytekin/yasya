@@ -39,8 +39,12 @@ function send(res, status, body, headers = {}) {
   res.end(JSON.stringify(body));
 }
 
+// Uygulama alt yolda yayınlanıyorsa (örn. alanadi.com/yasya) baştaki yolu at
+const BASE = (process.env.BASE_PATH || '').replace(/\/+$/, '');
+
 async function handle(req, res) {
   const url = new URL(req.url, 'http://x');
+  if (BASE && (url.pathname === BASE || url.pathname.startsWith(BASE + '/'))) url.pathname = url.pathname.slice(BASE.length) || '/';
   try {
     if (req.method === 'OPTIONS') return send(res, 204, '', { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,DELETE' });
     for (const r of routes) {

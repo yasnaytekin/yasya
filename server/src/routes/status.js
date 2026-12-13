@@ -32,7 +32,7 @@ function view(u) {
   return { user: u, kind: r.kind, emoji: k.e, label: r.kind === 'diger' ? r.text : k.ad, text: r.text, district: r.district, at: r.created_at, agoMin: ago, fresh: ago < 12 * 60 };
 }
 
-add('GET', '/status/kinds', () => Object.fromEntries(Object.entries(STATUSES).map(([k, v]) => [k, `${v.e} ${v.ad}`])), { auth: false });
+add('GET', '/status/kinds', () => Object.fromEntries(Object.entries(STATUSES).map(([k, v]) => [k, v.ad])), { auth: false });
 add('GET', '/status', ({ user }) => ({ me: view(user), partner: view(partnerOf(user)), history: q('SELECT kind, text, district, created_at FROM statuses WHERE user IN (?, ?) ORDER BY id DESC LIMIT 30', ...USERS) }));
 
 // Gövde: { kind, text? (diğer için zorunlu), lat?, lng? }
