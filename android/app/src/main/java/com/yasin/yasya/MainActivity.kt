@@ -47,7 +47,10 @@ object Model {
         if (!Store.paired) return
         runCatching { summary = Api.summary(); error = null }.onFailure { error = it.message }
         CatCache.clear()
-        YasyaWidget.updateAll()
+        YasyaWidgets.appContext?.let { c ->
+            c.cacheDir.listFiles { f -> f.name.startsWith("w-") }?.forEach { it.delete() }   // kedi resimleri değişmiş olabilir
+            updateAllWidgets(c)
+        }
     }
     /** Arka planda iş yap, bitince özeti yenile */
     fun run(sound: Boolean = true, work: suspend () -> Unit) {

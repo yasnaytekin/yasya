@@ -15,7 +15,7 @@ class YasyaApp : Application() {
     override fun onCreate() {
         super.onCreate()
         Store.init(this)
-        YasyaWidget.appContext = this
+        YasyaWidgets.appContext = this
         Sounds.init(this)
         Tracker.init(this)
         createChannel()

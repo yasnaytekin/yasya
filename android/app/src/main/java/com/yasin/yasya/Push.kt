@@ -25,7 +25,7 @@ class PushService : FirebaseMessagingService() {
         val body = d["body"].orEmpty()
         CoroutineScope(Dispatchers.IO).launch {
             if (d["refresh"] == "1") runCatching { Api.summary() }
-            runCatching { YasyaWidget.updateAll(this@PushService) }
+            runCatching { updateAllWidgets(this@PushService) }
         }
         if (title.isBlank()) return
         val open = Intent(this, MainActivity::class.java).apply {

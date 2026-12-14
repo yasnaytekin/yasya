@@ -1,4 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="widget_desc">Gün sayacı, onun durumu ve dürtme düğmeleri</string>
+    <string name="widget_big_desc">Durum, günün fotoğrafı, adım, yemek, yavru ve günün filmi</string>
+    <string name="widget_status_desc">Tek dokunuşla haber ver</string>
+    <string name="widget_counter_desc">Kaç gündür sevgilisiniz</string>
+    <string name="widget_pokesmall_desc">Son dürtmeyi gör, geri dürt</string>
+    <string name="yasya_widget_desc">Altı düğme, uygulamayı açmadan gider</string>
+    <string name="widget_tonight_desc">Bu akşam ne izlesek</string>
+    <string name="widget_race_desc">2026 film yarışı</string>
+    <string name="widget_crossover_desc">Senin listende olup onun izledikleri</string>
+    <string name="widget_food_desc">Tek dokunuşla yemek kaydet</string>
+    <string name="widget_steps_desc">Bugün kim kaç adım attı</string>
+    <string name="widget_pet_desc">Ortak yavrunuz: mama, oyun, sevgi</string>
+    <string name="widget_partner_desc">Onun son durumu</string>
+    <string name="widget_ticket_desc">Aynı gün izlediğiniz son film</string>
+    <string name="widget_aydonumu_desc">Bir sonraki 21ine kaç gün kaldı</string>
+    <string name="widget_tanisma_desc">1 Ağustosa kaç gün kaldı</string>
 </resources>

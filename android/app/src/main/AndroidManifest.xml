@@ -37,12 +37,65 @@
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
             </intent-filter>
         </service>
-
-        <receiver android:name=".YasyaWidgetReceiver" android:exported="true" android:label="Yasya">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
+        <receiver android:name=".BigWidgetReceiver" android:exported="true" android:label="Yasya · Büyük">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_big" />
+        </receiver>
+        <receiver android:name=".StatusWidgetReceiver" android:exported="true" android:label="Yasya · Haber ver">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_status" />
+        </receiver>
+        <receiver android:name=".CounterWidgetReceiver" android:exported="true" android:label="Yasya · Sayaç">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_counter" />
+        </receiver>
+        <receiver android:name=".PokeSmallWidgetReceiver" android:exported="true" android:label="Yasya · Geri dürt">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_pokesmall" />
+        </receiver>
+        <receiver android:name=".YasyaWidgetReceiver" android:exported="true" android:label="Yasya · Dürt, öp, sarıl">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/yasya_widget" />
+        </receiver>
+        <receiver android:name=".TonightWidgetReceiver" android:exported="true" android:label="Yasya · Bu akşam">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_tonight" />
+        </receiver>
+        <receiver android:name=".RaceWidgetReceiver" android:exported="true" android:label="Yasya · Film yarışı">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_race" />
+        </receiver>
+        <receiver android:name=".CrossoverWidgetReceiver" android:exported="true" android:label="Yasya · O izlemiş">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_crossover" />
+        </receiver>
+        <receiver android:name=".FoodWidgetReceiver" android:exported="true" android:label="Yasya · Ne yedin">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_food" />
+        </receiver>
+        <receiver android:name=".StepsWidgetReceiver" android:exported="true" android:label="Yasya · Adım yarışı">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_steps" />
+        </receiver>
+        <receiver android:name=".PetWidgetReceiver" android:exported="true" android:label="Yasya · Yavru">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_pet" />
+        </receiver>
+        <receiver android:name=".PartnerWidgetReceiver" android:exported="true" android:label="Yasya · O şu an">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_partner" />
+        </receiver>
+        <receiver android:name=".TicketWidgetReceiver" android:exported="true" android:label="Yasya · Son film gecesi">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_ticket" />
+        </receiver>
+        <receiver android:name=".AyDonumuWidgetReceiver" android:exported="true" android:label="Yasya · Ay dönümü">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_aydonumu" />
+        </receiver>
+        <receiver android:name=".TanismaWidgetReceiver" android:exported="true" android:label="Yasya · Tanışma günü">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_tanisma" />
         </receiver>
     </application>
 </manifest>

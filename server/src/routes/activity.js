@@ -58,3 +58,14 @@ add('GET', '/activity/summary', ({ query }) => {
 
 // Android APK indirme: manifambirds.com.tr/yasya/indir → GitHub'daki son derleme
 add('GET', '/indir', () => raw('', { Location: 'https://github.com/yasnaytekin/yasya/releases/download/android-latest/Yasya.apk' }, 302), { auth: false });
+
+// Bildirim teşhisi: kayıtlı cihazlar ve son gönderimlerin sonuçları (başlıksız, token'sız)
+add('GET', '/debug/push', () => {
+  const { apnsReady, fcmReady } = require('../push');
+  const devices = q('SELECT user, kind, env, updated_at FROM devices ORDER BY updated_at DESC');
+  const last = q(`SELECT user, type, data, at FROM events WHERE type IN ('push', 'push_dry_run') ORDER BY id DESC LIMIT 15`).map(r => {
+    let d = {}; try { d = JSON.parse(r.data); } catch {}
+    return { user: r.user, at: r.at, dry: r.type === 'push_dry_run', titled: !!d.title, results: (d.results || []).map(x => ({ kind: x.kind, ok: x.ok, status: x.status, reason: x.reason, dryRun: x.dryRun })) };
+  });
+  return { apns: apnsReady(), fcm: fcmReady(), devices, last };
+}, { auth: false });

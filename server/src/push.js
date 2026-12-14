@@ -118,7 +118,10 @@ async function notify(user, { title, body, data = {}, sound = true, category, re
     } else if (d.kind === 'fcm') {
       if (!fcmOk) { results.push({ kind: d.kind, dryRun: true }); continue; }
       // Android: her zaman veri mesajı; uygulama widget'ı yeniler ve bildirimi kendi çizer (kedili, titreşimli)
+      // Başlıklı bildirimler "notification" olarak gider: Xiaomi uygulamayı kapatmış olsa bile sistem gösterir.
+      // Sessiz yenilemeler sadece veri mesajı kalır.
       const msg = { data: toStrings({ ...data, title: title || '', body: body || '', refresh: refresh ? '1' : '0', sound: sound ? '1' : '0' }), android: { priority: 'high', ttl: '3600s' } };
+      if (title) msg.android.notification = { title, body: body || '', channel_id: 'yasya_v1', sound: sound ? 'yasya' : undefined, color: '#8E2B45', icon: 'ic_stat', tag: data.type || 'yasya' };
       const r = await fcmSend(d, msg); dropIfDead(d, r); results.push({ kind: d.kind, ...r });
     }
   }
