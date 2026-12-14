@@ -74,6 +74,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Xiaomi'nin uygulamalara zorla uyguladığı karanlık mod renkleri ters çeviriyor: kapat
+        if (Build.VERSION.SDK_INT >= 29) window.decorView.isForceDarkAllowed = false
         Model.load()
         deepLink = intent?.data?.host
         setContent { Root(deepLink) { deepLink = null } }
