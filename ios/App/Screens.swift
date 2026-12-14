@@ -152,59 +152,6 @@ struct FilmView: View {
 
 // MARK: - Harita
 
-struct MapScreen: View {
-    @EnvironmentObject var m: AppModel
-    var go: (Route) -> Void = { _ in }
-    @State private var camera: MapCameraPosition = .region(MKCoordinateRegion(center: .init(latitude: 41.03, longitude: 28.98), span: .init(latitudeDelta: 0.35, longitudeDelta: 0.5)))
-    struct Spot: Identifiable { var id: String { name }; let name: String; let lat: Double; let lng: Double }
-    let spots = [Spot(name: "Kadıköy", lat: 40.990, lng: 29.026), Spot(name: "Beşiktaş", lat: 41.043, lng: 29.007), Spot(name: "Taksim", lat: 41.037, lng: 28.987)]
-    var body: some View {
-        ZStack(alignment: .top) {
-            Map(position: $camera) {
-                ForEach(spots) { s in
-                    Annotation(s.name, coordinate: .init(latitude: s.lat, longitude: s.lng)) {
-                        Circle().fill(.white).frame(width: 14, height: 14).overlay(Circle().stroke(Color.burg, lineWidth: 3))
-                    }
-                }
-                if let p = m.summary?.location?.partner, p.known, let lat = p.lat, let lng = p.lng {
-                    Annotation(m.name(p.user), coordinate: .init(latitude: lat, longitude: lng)) {
-                        CatImage(key: "\(p.user)-steps", height: 54).background(Circle().fill(.white)).clipShape(Circle())
-                            .overlay(Circle().stroke(Color.of(p.user), lineWidth: 3))
-                    }
-                }
-                UserAnnotation()
-            }
-            .mapStyle(.standard(pointsOfInterest: .excludingAll))
-            .ignoresSafeArea(edges: .top)
-
-            HStack {
-                Text("Haritamız").font(.pop(20, .heavy)).padding(.horizontal, 14).padding(.vertical, 6).background(.white, in: RoundedRectangle(cornerRadius: 14))
-                Spacer()
-                Button { go(.pasaport) } label: {
-                    Image(systemName: "book.closed.fill").font(.system(size: 16)).foregroundStyle(.white).frame(width: 40, height: 40).background(Color.burg, in: Circle())
-                }
-                Button { LocationSync.shared.start() } label: {
-                    Text("Konumumu paylaş").font(.pop(13, .bold)).padding(.horizontal, 14).frame(height: 40).background(Color.leaf, in: Capsule()).foregroundStyle(.white)
-                }
-            }
-            .padding(16)
-        }
-        .safeAreaInset(edge: .bottom) {
-            HStack {
-                if let d = m.summary?.location?.distance, let km = d.km {
-                    Text(d.together == true ? "Birliktesiniz" : "Aranız \(km < 10 ? String(format: "%.1f", km) : String(Int(km))) km").font(.pop(15, .heavy))
-                } else {
-                    Text("İkiniz de konum paylaşınca mesafe görünür").font(.pop(13, .medium)).foregroundStyle(Color.mute)
-                }
-                Spacer()
-                if let dist = m.summary?.location?.partner?.district { Text("\(m.name(m.partner)) · \(dist)").font(.pop(12, .bold)).foregroundStyle(Color.burg) }
-            }
-            .padding(16).background(Color.paper)
-        }
-        .toolbar(.hidden, for: .navigationBar)
-    }
-}
-
 /// Simge + yazı, aralarında az boşluk
 struct TightLabel: LabelStyle {
     var tint: Color = .ink

@@ -30,6 +30,13 @@ function loadPolygons() {
   if (polygons !== null) return polygons;
   const p = path.join(ROOT, 'data', 'istanbul-ilceler.geojson');
   polygons = [];
+  // Gömülü sade sınırlar (ozanyerli/istanbul-districts-geojson'dan sadeleştirildi): [{name, rings}]
+  const own = path.join(__dirname, 'istanbul-ilceler.json');
+  if (!fs.existsSync(p) && fs.existsSync(own)) {
+    try { for (const d of JSON.parse(fs.readFileSync(own, 'utf8'))) polygons.push({ name: d.name, polys: d.rings.map(r => [r]) }); }
+    catch (e) { console.error('İlçe sınırları okunamadı', e.message); }
+    return polygons;
+  }
   if (fs.existsSync(p)) {
     try {
       const g = JSON.parse(fs.readFileSync(p, 'utf8'));

@@ -3,7 +3,7 @@ import SwiftUI
 // MARK: - Kök: koyu hap alt menü + itilen ekranlar
 
 enum Tab: String, CaseIterable { case ana, harita, yemek, adim, film }
-enum Route: Hashable { case pet, ajanda, foto, pasaport, kulup, gardirop }
+enum Route: Hashable { case pet, ajanda, foto, pasaport, kulup, gardirop, anilar }
 
 struct RootView: View {
     @EnvironmentObject var m: AppModel
@@ -30,6 +30,7 @@ struct RootView: View {
                         case .pasaport: PassportView()
                         case .kulup: ClubView()
                         case .gardirop: WardrobeView()
+                        case .anilar: MemoriesView()
                         }
                     }
                 }
@@ -41,6 +42,7 @@ struct RootView: View {
                     case "foto": path.append(Route.foto)
                     case "ajanda": path.append(Route.ajanda)
                     case "misir": path.append(Route.pet)
+                    case "anilar": path.append(Route.anilar)
                     case "film": tab = .film
                     case "yemek": tab = .yemek
                     case "adim": tab = .adim
@@ -127,13 +129,14 @@ struct HomeView: View {
     }
 
     var header: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
             (Text("yasya").foregroundStyle(Color.ink) + Text(".").foregroundStyle(Color.burg)).font(.pop(22, .heavy))
             Spacer()
             Button { go(.pet) } label: {
                 Label("Mısır", systemImage: "pawprint.fill").font(.pop(13, .bold)).foregroundStyle(Color.ink)
-                    .padding(.horizontal, 14).frame(height: 40).background(Color.kraft, in: Capsule())
+                    .padding(.horizontal, 11).frame(height: 36).background(Color.kraft, in: Capsule())
             }
+            circle("photo.stack") { go(.anilar) }
             circle("tshirt") { go(.gardirop) }
             circle("calendar") { go(.ajanda) }
             circle("camera") { go(.foto) }
@@ -142,8 +145,8 @@ struct HomeView: View {
     }
     func circle(_ icon: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: icon).font(.system(size: 16, weight: .semibold)).foregroundStyle(Color.ink)
-                .frame(width: 40, height: 40).background(Color.kraft, in: Circle())
+            Image(systemName: icon).font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.ink)
+                .frame(width: 36, height: 36).background(Color.kraft, in: Circle())
         }
     }
 

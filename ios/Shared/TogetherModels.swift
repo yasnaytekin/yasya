@@ -210,3 +210,45 @@ extension API {
     func cat(_ who: String) async throws -> CatDetail { try await get("/cats/\(who)") }
     func setCatProfile(_ patch: [String: String]) async throws { _ = try await raw("PUT", "/cats/me/profile", body: patch) }
 }
+
+// MARK: - Anı kutusu ve harita
+struct Memory: Codable, Identifiable, Hashable {
+    var id: Int; var user: String?; var title: String?; var note: String?; var day: String?
+    var district: String?; var lat: Double?; var lng: Double?; var url: String
+}
+struct PlaceSpot: Codable, Identifiable, Hashable {
+    var id: Int; var created_by: String; var name: String; var lat: Double; var lng: Double
+    var district: String?; var note: String?; var status: String
+}
+struct MapOverview: Codable {
+    struct StampRow: Codable, Hashable { var district: String; var first_day: String; var note: String? }
+    var stamps: [StampRow]; var memoryCount: [String: Int]; var memories: [Memory]; var places: [PlaceSpot]
+}
+
+extension API {
+    func mapOverview() async throws -> MapOverview { try await get("/map/overview") }
+    func memories(district: String? = nil) async throws -> [Memory] {
+        guard let d = district else { return try await get("/memories") }
+        return try await get("/memories?district=\(d.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? d)")
+    }
+    func addMemory(jpeg: Data, width: Int, height: Int, title: String?, note: String?, day: String?, district: String?, lat: Double?, lng: Double?) async throws -> Memory {
+        var b: [String: Any] = ["image": jpeg.base64EncodedString(), "width": width, "height": height]
+        if let title, !title.isEmpty { b["title"] = title }
+        if let note, !note.isEmpty { b["note"] = note }
+        if let day { b["day"] = day }
+        if let district { b["district"] = district }
+        if let lat, let lng { b["lat"] = lat; b["lng"] = lng }
+        return try JSONDecoder().decode(Memory.self, from: try await raw("POST", "/memories", body: b))
+    }
+    func updateMemory(_ id: Int, _ patch: [String: Any]) async throws -> Memory {
+        try JSONDecoder().decode(Memory.self, from: try await raw("PATCH", "/memories/\(id)", body: patch))
+    }
+    func deleteMemory(_ id: Int) async throws { try await raw("DELETE", "/memories/\(id)") }
+    func addPlace(name: String, lat: Double, lng: Double, note: String?) async throws -> PlaceSpot {
+        var b: [String: Any] = ["name": name, "lat": lat, "lng": lng]
+        if let note, !note.isEmpty { b["note"] = note }
+        return try JSONDecoder().decode(PlaceSpot.self, from: try await raw("POST", "/places", body: b))
+    }
+    func setPlaceStatus(_ id: Int, _ status: String) async throws { try await raw("PATCH", "/places/\(id)", body: ["status": status]) }
+    func deletePlace(_ id: Int) async throws { try await raw("DELETE", "/places/\(id)") }
+}

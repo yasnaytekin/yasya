@@ -11,6 +11,7 @@ require('./src/routes/media');
 require('./src/routes/together');
 require('./src/routes/status');
 require('./src/routes/room');
+require('./src/routes/memories');
 
 const server = http.createServer(handle);
 server.listen(config.port, () => console.log(`yasya dinlemede :${config.port}`));
