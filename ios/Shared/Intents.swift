@@ -4,7 +4,7 @@ import WidgetKit
 // Widget'taki butonlar: uygulamayı açmadan sunucuya yazar, sonra widget'ı yeniler (iOS 17+)
 
 struct FeedPetIntent: AppIntent {
-    static var title: LocalizedStringResource = "Mısır'a mama ver"
+    static var title: LocalizedStringResource = "Yavruya mama ver"
     func perform() async throws -> some IntentResult {
         try await API.shared.feedPet("feed")
         _ = try? await API.shared.summary()
@@ -51,7 +51,7 @@ struct StatusIntent: AppIntent {
 }
 
 struct PetActionIntent: AppIntent {
-    static var title: LocalizedStringResource = "Mısır'la ilgilen"
+    static var title: LocalizedStringResource = "Yavruyla ilgilen"
     @Parameter(title: "Eylem") var action: String
     init() { action = "feed" }
     init(action: String) { self.action = action }

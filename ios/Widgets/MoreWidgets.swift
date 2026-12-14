@@ -280,7 +280,7 @@ struct PetWidgetView: View {
                     catImg(e, "pet", 56)
                 }
                 .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(hex: 0x5E1A2E), lineWidth: 4))
-                Text(p?.isHungry == true ? "\(p?.name ?? "Mısır") acıktı" : (p?.mood ?? "Mısır")).font(.pop(10, .bold)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
+                Text(p?.isHungry == true ? "\(p?.name ?? "Rıfkıcan") acıktı" : (p?.mood ?? "Rıfkıcan")).font(.pop(10, .bold)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
                 HStack(spacing: 12) {
                     ForEach(["feed", "play", "pet"], id: \.self) { a in
                         Button(intent: PetActionIntent(action: a)) { Circle().fill(Color.paper).frame(width: 15, height: 15) }.buttonStyle(.plain)
@@ -294,7 +294,7 @@ struct PetWidgetView: View {
 struct YasyaPetWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "YasyaPet", provider: YasyaProvider()) { e in PetWidgetView(e: e).containerBackground(Color.paper, for: .widget) }
-            .configurationDisplayName("Mısır").description("Ortak yavrunuz. Düğmeler: mama, oyun, sevgi.").supportedFamilies([.systemSmall])
+            .configurationDisplayName("Yavrumuz").description("Ortak yavrunuz. Düğmeler: mama, oyun, sevgi.").supportedFamilies([.systemSmall])
     }
 }
 

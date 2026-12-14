@@ -63,7 +63,7 @@ enum class Tab(val title: String, val icon: ImageVector) {
     Ana("Ana sayfa", Icons.Filled.Home), Harita("Harita", Icons.Filled.Place), Yemek("Yemek", Icons.Filled.Restaurant),
     Adim("Adım", Icons.Filled.DirectionsWalk), Film("Filmler", Icons.Filled.Movie)
 }
-enum class Route(val title: String) { Pet("Mısır'ın odası"), Ajanda("Ajanda"), Foto("Günün fotoğrafı"), Anilar("Anı kutusu"), Pasaport("Pasaport"), Kulup("Film kulübü") }
+enum class Route(val title: String) { Pet("Yavrunun odası"), Ajanda("Ajanda"), Foto("Günün fotoğrafı"), Anilar("Anı kutusu"), Pasaport("Pasaport"), Kulup("Film kulübü") }
 
 class MainActivity : ComponentActivity() {
     private val askPerms = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->

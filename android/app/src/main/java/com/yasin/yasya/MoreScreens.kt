@@ -177,11 +177,15 @@ import java.time.format.DateTimeFormatter
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { runCatching { room = Api.obj("/room") } }
     val p = Model.summary?.o("pet")
+    var editing by remember { mutableStateOf(false) }
+    if (editing) PetEditDialog(p) { editing = false }
     val spots = mapOf("saksi" to listOf(118f, 236f, 46f, 42f), "akvaryum" to listOf(4f, 226f, 76f, 68f), "hamak" to listOf(170f, 150f, 66f, 60f), "projeksiyon" to listOf(206f, 292f, 64f, 58f))
     val icons = mapOf("kedi_agaci" to R.drawable.item_kedi_agaci, "saksi" to R.drawable.item_saksi, "akvaryum" to R.drawable.item_akvaryum, "hamak" to R.drawable.item_hamak, "projeksiyon" to R.drawable.item_projeksiyon)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            T("${p?.str("name") ?: "Mısır"}'ın odası", 24, FontWeight.ExtraBold); Spacer(Modifier.weight(1f))
+            T("${p?.str("name") ?: "Rıfkıcan"}'ın odası", 24, FontWeight.ExtraBold, maxLines = 1); Spacer(Modifier.width(8.dp))
+            CircleButton(Icons.Filled.Edit, size = 32.dp) { editing = true }
+            Spacer(Modifier.weight(1f))
             Row(Modifier.clip(RoundedCornerShape(50)).background(C.kraft).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.Pets, null, tint = C.brown, modifier = Modifier.size(14.dp)); Spacer(Modifier.width(4.dp)); T("${room?.optInt("pati") ?: 0}", 13, FontWeight.ExtraBold, C.brown)
             }
@@ -307,4 +311,45 @@ import java.time.format.DateTimeFormatter
         }
         Spacer(Modifier.height(30.dp))
     }
+}
+
+
+/** Ortak yavrunun ismi, kürkü ve gözleri */
+@Composable fun PetEditDialog(p: JSONObject?, close: () -> Unit) {
+    var name by remember { mutableStateOf(p?.str("name") ?: "Rıfkıcan") }
+    var fur by remember { mutableStateOf<String?>(null) }
+    var eyes by remember { mutableStateOf<String?>(null) }
+    var opts by remember { mutableStateOf<JSONObject?>(null) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) { runCatching { opts = JSONObject(Api.raw("GET", "/cats/options", auth = false)) } }
+    @Composable fun chips(key: String, sel: String?, pick: (String) -> Unit) {
+        val o = opts?.o(key) ?: return
+        o.keys().asSequence().toList().sortedBy { o.optString(it) }.chunked(3).forEach { row ->
+            Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                row.forEach { k ->
+                    Box(Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(10.dp)).background(if (sel == k) C.leaf else C.paper).tap { pick(k) },
+                        contentAlignment = Alignment.Center) { T(o.optString(k), 12, FontWeight.SemiBold, if (sel == k) Color.White else C.ink, maxLines = 1) }
+                }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+    AlertDialog(onDismissRequest = close, containerColor = Color.White,
+        title = { T("Yavrumuzu düzenle", 18, FontWeight.ExtraBold) },
+        text = {
+            Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
+                OutlinedTextField(name, { name = it.take(24) }, label = { T("İsim", 12) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                T("Kürk", 14, FontWeight.ExtraBold, modifier = Modifier.padding(top = 10.dp, bottom = 6.dp)); chips("fur", fur) { fur = it }
+                T("Gözler", 14, FontWeight.ExtraBold, modifier = Modifier.padding(top = 6.dp, bottom = 6.dp)); chips("eyes", eyes) { eyes = it }
+                T("İkinizin ortak yavrusu: değiştirince ${nameOf(Model.partner)}'da da değişir.", 11, color = C.mute)
+            }
+        },
+        confirmButton = { TextButton({
+            scope.launch {
+                runCatching { Api.raw("PUT", "/pet", JSONObject().apply { if (name.isNotBlank()) put("name", name.trim()); fur?.let { put("fur", it) }; eyes?.let { put("eyes", it) } }) }
+                    .onFailure { Model.error = it.message }
+                CatCache.clear(); Model.refresh(); close()
+            }
+        }) { T("Kaydet", 14, FontWeight.Bold, C.burg) } },
+        dismissButton = { TextButton(close) { T("Vazgeç", 14) } })
 }

@@ -199,7 +199,7 @@ private struct PetCell: View {
     var body: some View {
         Cell(bg: .sage) {
             VStack(alignment: .leading, spacing: 0) {
-                SectionLabel(text: (pet?.name ?? "Mısır") + (pet?.isHungry == true ? " · acıktı" : ""), color: .darkLeaf)
+                SectionLabel(text: (pet?.name ?? "Rıfkıcan") + (pet?.isHungry == true ? " · acıktı" : ""), color: .darkLeaf)
                 HStack(alignment: .center, spacing: 6) {
                     Group {
                         if let image { Image(uiImage: image).resizable().scaledToFit() }
@@ -421,7 +421,7 @@ struct YasyaBigWidget: Widget {
             BigWidgetView(e: e).containerBackground(Color.paper, for: .widget)
         }
         .configurationDisplayName("Yasya")
-        .description("Adım, yemek, Mısır ve günün filmi bir arada.")
+        .description("Adım, yemek, yavrumuz ve günün filmi bir arada.")
         .supportedFamilies([.systemLarge])
         .contentMarginsDisabled()
     }
@@ -474,7 +474,7 @@ extension Summary {
         location: LocationInfo(distance: .init(km: 39, together: false, hidden: false)),
         steps: StepsInfo(today: ["asya": 6400, "yasin": 10250], leader: "yasin"),
         food: FoodInfo(today: ["asya": [.init(kind: "siparis", n: 1), .init(kind: "ev", n: 2)], "yasin": [.init(kind: "ev", n: 2)]]),
-        pet: PetInfo(name: "Mısır", hunger: 25, happiness: 70, energy: 55, mood: "Acıktı", scene: "ac"),
+        pet: PetInfo(name: "Rıfkıcan", hunger: 25, happiness: 70, energy: 55, mood: "Acıktı", scene: "ac"),
         films: FilmsInfo(today: Film(slug: "arlington-road", title: "Arlington Road", year: 1999, runtime: 117, reasons: ["Asya'nın watchlist'inde"]))
     )
 }

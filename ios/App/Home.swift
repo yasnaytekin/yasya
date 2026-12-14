@@ -24,7 +24,7 @@ struct RootView: View {
                     .toolbar(.hidden, for: .navigationBar)
                     .navigationDestination(for: Route.self) { r in
                         switch r {
-                        case .pet: PetView().track("Mısır'ın odası")
+                        case .pet: PetView().track("Yavrunun odası")
                         case .ajanda: AjandaView().track("Ajanda")
                         case .foto: PhotoDayView().track("Günün fotoğrafı")
                         case .pasaport: PassportView().track("Pasaport")
@@ -134,7 +134,7 @@ struct HomeView: View {
             (Text("yasya").foregroundStyle(Color.ink) + Text(".").foregroundStyle(Color.burg)).font(.pop(22, .heavy))
             Spacer()
             Button { go(.pet) } label: {
-                Label("Mısır", systemImage: "pawprint.fill").font(.pop(13, .bold)).foregroundStyle(Color.ink)
+                Label(m.summary?.pet?.name ?? "Rıfkıcan", systemImage: "pawprint.fill").font(.pop(13, .bold)).foregroundStyle(Color.ink)
                     .padding(.horizontal, 11).frame(height: 36).background(Color.kraft, in: Capsule())
             }
             circle("photo.stack") { go(.anilar) }

@@ -110,7 +110,7 @@ CREATE TABLE IF NOT EXISTS pet (
   updated_at TEXT NOT NULL
 );
 INSERT OR IGNORE INTO pet (id, name, fur, eyes, hunger, happiness, energy, updated_at)
-  VALUES (1, 'Yavru', 'kaplumbaga', 'heterokrom', 80, 80, 80, strftime('%Y-%m-%dT%H:%M:%fZ','now'));
+  VALUES (1, 'Rıfkıcan', 'kaplumbaga', 'heterokrom', 80, 80, 80, strftime('%Y-%m-%dT%H:%M:%fZ','now'));
 CREATE TABLE IF NOT EXISTS pet_log (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user TEXT,

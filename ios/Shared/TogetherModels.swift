@@ -209,6 +209,13 @@ extension API {
     func catOptions() async throws -> CatOptions { try await get("/cats/options") }
     func cat(_ who: String) async throws -> CatDetail { try await get("/cats/\(who)") }
     func setCatProfile(_ patch: [String: String]) async throws { _ = try await raw("PUT", "/cats/me/profile", body: patch) }
+    func setPet(name: String?, fur: String?, eyes: String?) async throws {
+        var b: [String: Any] = [:]
+        if let name, !name.isEmpty { b["name"] = name }
+        if let fur { b["fur"] = fur }
+        if let eyes { b["eyes"] = eyes }
+        _ = try await raw("PUT", "/pet", body: b)
+    }
 }
 
 // MARK: - Anı kutusu ve harita

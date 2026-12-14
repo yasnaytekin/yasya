@@ -5,6 +5,7 @@ const { config, db } = require('./src/core');
 const { handle } = require('./src/http');
 
 db(); // tabloları oluştur
+require('./scripts/cleanup').runIfFlagged();
 require('./src/routes/social');
 require('./src/routes/life');
 require('./src/routes/media');

@@ -8,6 +8,7 @@ struct PetView: View {
     @State private var room: RoomInfo?
     @State private var bounce = false
     @State private var toast: String?
+    @State private var editing = false
 
     /// Satın alınan eşyaların odadaki yerleri (358×400 çizim koordinatında)
     static let spots: [String: CGRect] = [
@@ -22,7 +23,11 @@ struct PetView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Text("\(p?.name ?? "Mısır")'ın odası").font(.pop(26, .heavy)).tracking(-0.6)
+                    Text("\(p?.name ?? "Rıfkıcan")'ın odası").font(.pop(26, .heavy)).tracking(-0.6).lineLimit(1).minimumScaleFactor(0.7)
+                    Button { editing = true } label: {
+                        Image(systemName: "pencil").font(.system(size: 14, weight: .bold)).foregroundStyle(Color.ink)
+                            .frame(width: 32, height: 32).background(Color.kraft, in: Circle())
+                    }
                     Spacer()
                     HStack(spacing: 4) {
                         Image(systemName: "pawprint.fill").font(.system(size: 12))
@@ -65,6 +70,7 @@ struct PetView: View {
         }
         .task { await load() }
         .refreshable { await m.refresh(); await load() }
+        .sheet(isPresented: $editing) { PetEditSheet(current: p).environmentObject(m) }
     }
 
     func scene(_ p: PetInfo?) -> some View {
@@ -279,4 +285,78 @@ struct SVGView: UIViewRepresentable {
     }
     func makeCoordinator() -> C { C() }
     final class C { var last = "" }
+}
+
+
+// MARK: - Mısır'ı düzenle (isim, kürk, göz)
+
+struct PetEditSheet: View {
+    @EnvironmentObject var m: AppModel
+    let current: PetInfo?
+    @Environment(\.dismiss) var dismiss
+    @State private var name = ""
+    @State private var fur: String?
+    @State private var eyes: String?
+    @State private var options: CatOptions = [:]
+    @State private var preview = ""
+    @State private var busy = false
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("Yavrumuzu düzenle").font(.pop(24, .heavy)).padding(.top, 8)
+                    ZStack {
+                        Circle().fill(Color.sage)
+                        SVGView(svg: preview).frame(width: 150, height: 156).padding(.top, 6)
+                    }
+                    .frame(width: 170, height: 170).frame(maxWidth: .infinity)
+                    TextField("İsim", text: $name).font(.pop(18, .bold)).padding(12).background(.white, in: RoundedRectangle(cornerRadius: 12))
+                    Text("Kürk").font(.pop(14, .heavy))
+                    chips(options["fur"] ?? [:], selected: fur) { fur = $0 }
+                    Text("Gözler").font(.pop(14, .heavy))
+                    chips(options["eyes"] ?? [:], selected: eyes) { eyes = $0 }
+                    Text("İkinizin ortak yavrusu: değiştirdiğinde \(m.name(m.partner))'da da değişir.").font(.pop(11)).foregroundStyle(Color.mute)
+                    Button { save() } label: {
+                        Group { if busy { ProgressView().tint(.white) } else { Text("Kaydet").font(.pop(15, .bold)) } }
+                            .frame(maxWidth: .infinity).frame(height: 50).background(Color.burg, in: Capsule()).foregroundStyle(.white)
+                    }
+                    .disabled(busy || name.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+                .padding(20)
+            }
+            .background(Color.paper)
+        }
+        .task {
+            name = current?.name ?? "Rıfkıcan"
+            options = (try? await API.shared.catOptions()) ?? [:]
+            preview = (try? await API.shared.svg("/pet.svg")) ?? ""
+        }
+    }
+
+    func chips(_ o: [String: String], selected: String?, pick: @escaping (String) -> Void) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
+            ForEach(o.sorted { $0.value < $1.value }, id: \.key) { k, v in
+                Button { pick(k) } label: {
+                    Text(v).font(.pop(12, .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                        .foregroundStyle(selected == k ? .white : Color.ink)
+                        .frame(maxWidth: .infinity).frame(height: 38)
+                        .background(selected == k ? Color.leaf : .white, in: RoundedRectangle(cornerRadius: 10))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    func save() {
+        busy = true
+        Task {
+            defer { busy = false }
+            do {
+                try await API.shared.setPet(name: name.trimmingCharacters(in: .whitespaces), fur: fur, eyes: eyes)
+                await m.refresh()
+                dismiss()
+            } catch { m.error = error.localizedDescription }
+        }
+    }
 }

@@ -86,7 +86,7 @@ val STATUSES = listOf(
             Spacer(Modifier.weight(1f))
             Row(Modifier.height(36.dp).clip(RoundedCornerShape(50)).background(C.kraft).tap("misir") { go(Route.Pet) }.padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Pets, null, Modifier.size(16.dp), tint = C.ink); Spacer(Modifier.width(4.dp)); T("Mısır", 13, FontWeight.Bold)
+                Icon(Icons.Filled.Pets, null, Modifier.size(16.dp), tint = C.ink); Spacer(Modifier.width(4.dp)); T(s?.o("pet")?.str("name") ?: "Rıfkıcan", 13, FontWeight.Bold, maxLines = 1)
             }
             Spacer(Modifier.width(6.dp)); CircleButton(Icons.Outlined.PhotoLibrary, size = 36.dp) { go(Route.Anilar) }
             Spacer(Modifier.width(6.dp)); CircleButton(Icons.Outlined.CalendarMonth, size = 36.dp) { go(Route.Ajanda) }
