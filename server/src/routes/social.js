@@ -89,6 +89,6 @@ add('POST', '/exams', ({ user, body }) => {
   const r = run('INSERT INTO exams (user, title, at) VALUES (?, ?, ?)', user, String(body.title).slice(0, 80), new Date(body.at).toISOString());
   return { id: Number(r.lastInsertRowid) };
 });
-add('DELETE', '/exams/:id', ({ user, params }) => { run('DELETE FROM exams WHERE id = ? AND user = ?', +params.id, user); return { ok: true }; });
+add('DELETE', '/exams/:id', ({ user, params }) => { run('DELETE FROM exams WHERE id = ?', +params.id); return { ok: true }; });
 
 module.exports = { POKES };

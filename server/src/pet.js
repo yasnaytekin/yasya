@@ -27,6 +27,7 @@ const EFFECTS = {
   feed:         { hunger: +25 },            // uygulamadan mama ver
   play:         { happiness: +20, energy: -6 },
   pet:          { happiness: +6 },          // sev
+  sleep:        { energy: +30, happiness: +2 }, // uyut
   food_log:     { hunger: +10 },            // biriniz yemek girince yavruya da bir lokma
   poke:         { happiness: +2 },
   film_night:   { happiness: +30, energy: -5 },

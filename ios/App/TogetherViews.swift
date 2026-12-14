@@ -385,6 +385,7 @@ struct ClubView: View {
                         Text("Geçmiş haftalar").font(.pop(16, .heavy)).padding(.top, 6)
                         ForEach(c.history) { h in historyRow(h) }
                     }
+                    LetterboxdHistory()
                 } else { ProgressView().frame(maxWidth: .infinity).padding(40) }
             }
             .padding(18)
@@ -577,7 +578,10 @@ struct AwardsView: View {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Yasya ödülleri \(a?.year ?? "")").font(.pop(24, .heavy)).foregroundStyle(Color.burg)
                 if let a {
-                    if a.count == 0 { Text("Henüz iki puanı da açılmış kulüp filmi yok.").font(.pop(13)).foregroundStyle(Color.mute) }
+                    if a.count == 0 {
+                        Text("Kulüp ödülleri ilk puanlarla başlayacak. O zamana kadar Letterboxd geçmişinizden:").font(.pop(13)).foregroundStyle(Color.mute)
+                        LetterboxdHistory()
+                    }
                     award("En çok ağlatan", a.awards.enCokAglatan, .burg)
                     award("En çok tartışılan", a.awards.enCokTartisilan, .brown)
                     award("En iyi seçim", a.awards.enIyiSecim, .leaf)
@@ -610,6 +614,74 @@ struct AwardsView: View {
                 Spacer()
             }
             .padding(12).background(col, in: RoundedRectangle(cornerRadius: 16))
+        }
+    }
+}
+
+
+// MARK: - Letterboxd geçmişinden istatistikler
+
+struct LetterboxdHistory: View {
+    @EnvironmentObject var m: AppModel
+    @State private var h: ClubHistory?
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let h {
+                Text("Letterboxd geçmişimiz").font(.pop(18, .heavy)).padding(.top, 8)
+                HStack(spacing: 8) {
+                    stat("\(h.commonCount)", "ortak film")
+                    stat("\(h.togetherCount)", "aynı gün izlenen")
+                    stat(h.agreement.map { "%\($0)" } ?? "–", "puan uyumu")
+                }
+                if h.togetherMinutes > 0 || h.sameRating > 0 {
+                    Text("Birlikte \(h.togetherMinutes / 60) saat \(h.togetherMinutes % 60) dk film izlediniz · \(h.sameRating) filme aynı puanı verdiniz")
+                        .font(.pop(12)).foregroundStyle(Color.mute)
+                }
+                HStack(alignment: .top, spacing: 8) { person("asya", h); person("yasin", h) }
+                if let g = h.generous {
+                    Text("Puanı daha cömert veren: \(m.name(g))").font(.pop(13, .bold)).foregroundStyle(Color.burg)
+                }
+                if !h.together.isEmpty { strip("Aynı gün izlediklerimiz", h.together) }
+                if !h.bothLoved.isEmpty { strip("İkimiz de bayıldık", h.bothLoved) }
+                if !h.fights.isEmpty { strip("Anlaşamadıklarımız", h.fights) }
+            } else { ProgressView().frame(maxWidth: .infinity).padding(20) }
+        }
+        .task { h = try? await API.shared.clubHistory() }
+    }
+    func stat(_ v: String, _ t: String) -> some View {
+        VStack(spacing: 0) {
+            Text(v).font(.pop(24, .heavy)).foregroundStyle(Color.burg).minimumScaleFactor(0.6).lineLimit(1)
+            Text(t).font(.pop(11, .semibold)).foregroundStyle(Color.mute).lineLimit(1).minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity).padding(.vertical, 12).background(.white, in: RoundedRectangle(cornerRadius: 16))
+    }
+    func person(_ u: String, _ h: ClubHistory) -> some View {
+        let p = h.per[u]
+        return VStack(alignment: .leading, spacing: 3) {
+            Text(m.name(u)).font(.pop(15, .heavy)).foregroundStyle(u == "asya" ? Color.burg : Color.leaf)
+            Text("\(p?.films ?? 0) film · ort. \(fmt(p?.avg))").font(.pop(12, .semibold))
+            Text("2026'da \(p?.year ?? 0) günlük kaydı").font(.pop(11)).foregroundStyle(Color.mute)
+            Text("\(p?.fives ?? 0) tam puan · \(p?.liked ?? 0) kalp").font(.pop(11)).foregroundStyle(Color.mute)
+            if let d = p?.director { Text("En çok: \(d.name) (\(d.n))").font(.pop(11)).foregroundStyle(Color.mute).lineLimit(2) }
+        }
+        .padding(12).frame(maxWidth: .infinity, alignment: .leading).background(.white, in: RoundedRectangle(cornerRadius: 16))
+    }
+    func strip(_ title: String, _ films: [HistoryFilm]) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(.pop(15, .heavy))
+            ScrollView(.horizontal) {
+                HStack(alignment: .top, spacing: 10) {
+                    ForEach(films) { f in
+                        VStack(alignment: .leading, spacing: 3) {
+                            AsyncImage(url: f.poster_url.flatMap(URL.init(string:))) { $0.resizable().scaledToFill() } placeholder: { Color.kraft }
+                                .frame(width: 84, height: 124).clipShape(RoundedRectangle(cornerRadius: 6))
+                            Text(f.name).font(.pop(11, .bold)).lineLimit(2).frame(width: 84, alignment: .leading)
+                            Text("A \(fmt(f.asya)) · Y \(fmt(f.yasin))").font(.pop(10, .semibold)).foregroundStyle(Color.mute)
+                        }
+                    }
+                }
+            }
+            .scrollIndicators(.hidden)
         }
     }
 }

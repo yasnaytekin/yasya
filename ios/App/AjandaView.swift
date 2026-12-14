@@ -155,7 +155,15 @@ struct DaySheet: View {
     let items: [AgendaItem]
     var onDelete: (Int) -> Void
     @EnvironmentObject var m: AppModel
+    @State private var confirm: Int?
     var body: some View {
+        content
+            .alert("Silinsin mi?", isPresented: Binding(get: { confirm != nil }, set: { if !$0 { confirm = nil } })) {
+                Button("Sil", role: .destructive) { if let c = confirm { onDelete(c) }; confirm = nil }
+                Button("Vazgeç", role: .cancel) { confirm = nil }
+            } message: { Text("İkinizin ajandasından da kalkar.") }
+    }
+    var content: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(date.formatted(.dateTime.day().month(.wide).locale(Locale(identifier: "tr_TR")))).font(.pop(24, .heavy)).padding(.top, 22)
             Text("\(date.formatted(.dateTime.weekday(.wide).locale(Locale(identifier: "tr_TR"))).capitalized) · \(items.count) etkinlik").font(.pop(12)).foregroundStyle(Color.mute)
@@ -171,10 +179,17 @@ struct DaySheet: View {
                         Text("SINAV").font(.pop(10, .bold)).foregroundStyle(Color.burg).padding(.horizontal, 6).padding(.vertical, 1)
                             .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.burg, lineWidth: 1.5)).rotationEffect(.degrees(-4))
                     } else { Image(systemName: "heart.fill").foregroundStyle(Color.burg) }
+                    if let id = i.examId {
+                        Button { confirm = id } label: {
+                            Image(systemName: "trash").font(.system(size: 14, weight: .semibold)).foregroundStyle(Color.burg)
+                                .frame(width: 34, height: 34).background(.white, in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
                 .padding(10).background(Color.paper, in: RoundedRectangle(cornerRadius: 12))
                 .overlay(alignment: .leading) { RoundedRectangle(cornerRadius: 3).fill(color(i.who)).frame(width: 5) }
-                .contextMenu { if let id = i.examId, i.who == m.me { Button("Sil", role: .destructive) { onDelete(id) } } }
+                .contextMenu { if let id = i.examId { Button("Sil", role: .destructive) { onDelete(id) } } }
             }
             if let exam = items.first(where: { $0.kind == .exam && $0.who != m.me }) {
                 Button { m.run { try await API.shared.poke(.durt) } } label: {

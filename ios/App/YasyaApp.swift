@@ -53,6 +53,11 @@ final class AppModel: ObservableObject {
             error = nil
             await CatRenderer.shared.renderAll()
             imageVersion += 1
+            // widget'lar ağa çıkmadan bulsun diye afişleri önbelleğe al
+            if let f = summary?.films {
+                let urls = [f.today?.poster_url, f.tonight?.poster_url, f.lastNight?.poster_url] + (f.crossover ?? []).prefix(4).map(\.poster_url)
+                await withTaskGroup(of: Void.self) { g in for u in urls.compactMap({ $0 }) { g.addTask { _ = await Store.cachedImageData(u) } } }
+            }
             Widgets.reload()
         } catch { self.error = error.localizedDescription }
     }

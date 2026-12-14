@@ -98,40 +98,6 @@ struct CatImage: View {
 
 // MARK: - Mısır
 
-struct PetView: View {
-    @EnvironmentObject var m: AppModel
-    var body: some View {
-        let p = m.summary?.pet
-        Screen(title: p?.name ?? "Mısır") {
-            VStack(spacing: 6) {
-                CatImage(key: "pet", height: 220)
-                Text(p?.mood ?? "").font(.pop(17, .bold)).foregroundStyle(Color.burg)
-            }
-            .frame(maxWidth: .infinity).padding(.vertical, 18).background(Color.sage, in: RoundedRectangle(cornerRadius: 24))
-            VStack(spacing: 10) {
-                stat("Tokluk", p?.fullness ?? 0, .burg)
-                stat("Mutluluk", p?.happiness ?? 0, .leaf)
-                stat("Enerji", p?.energy ?? 0, .brown)
-            }
-            .padding(16).background(.white, in: RoundedRectangle(cornerRadius: 16))
-            HStack(spacing: 10) {
-                action("Mama", "feed", .burg); action("Oyna", "play", .leaf); action("Sev", "pet", .brown)
-            }
-        }
-    }
-    func stat(_ t: String, _ v: Double, _ c: Color) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack { Text(t).font(.pop(13, .semibold)); Spacer(); Text("\(Int(v))").font(.pop(13, .bold)) }
-            Bar(value: v / 100, color: c, track: Color.paper, height: 10)
-        }
-    }
-    func action(_ t: String, _ a: String, _ c: Color) -> some View {
-        Button { m.run { try await API.shared.feedPet(a) } } label: {
-            Text(t).font(.pop(15, .bold)).frame(maxWidth: .infinity).frame(height: 50).background(c, in: Capsule()).foregroundStyle(.white)
-        }
-    }
-}
-
 // MARK: - Filmler
 
 struct FilmView: View {

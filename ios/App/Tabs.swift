@@ -6,6 +6,7 @@ struct FoodView: View {
     @EnvironmentObject var m: AppModel
     @State private var stats: FoodStats?
     @State private var flash: FoodKind?
+    @State private var together = false
 
     var body: some View {
         ScrollView {
@@ -19,6 +20,23 @@ struct FoodView: View {
                     HStack(spacing: -14) { CatImage(key: "asya-food", height: 77); CatImage(key: "yasin-food", height: 77) }
                 }
                 .padding(.top, 14)
+
+                Button { together.toggle() } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: together ? "checkmark.circle.fill" : "person.2").font(.system(size: 15, weight: .semibold))
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text("Birlikte yiyoruz").font(.pop(13, .bold))
+                            Text(together ? "\(m.name(m.partner))'a da aynı porsiyon yazılacak" : "Açarsan ikinize birden yazılır").font(.pop(11))
+                                .foregroundStyle(together ? .white.opacity(0.85) : Color.mute)
+                        }
+                        Spacer()
+                    }
+                    .foregroundStyle(together ? .white : Color.ink)
+                    .padding(.horizontal, 14).frame(height: 52)
+                    .background(together ? Color.leaf : .white, in: RoundedRectangle(cornerRadius: 16))
+                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(together ? .clear : Color.kraft, lineWidth: 2))
+                }
+                .buttonStyle(.plain).padding(.top, 12)
 
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 3), spacing: 12) {
                     ForEach(FoodKind.allCases) { k in plate(k) }
@@ -39,7 +57,9 @@ struct FoodView: View {
         let hot = flash == k || (k == .siparis && flash == nil)
         return Button {
             flash = k
-            m.run { try await API.shared.logFood(k); await load() }
+            let t = together
+            m.run { try await API.shared.logFood(k, together: t); await load() }
+            together = false
         } label: {
             VStack(spacing: 0) {
                 Text(k.title).font(.pop(k.title.count > 9 ? 12 : 13, .bold)).lineLimit(1).minimumScaleFactor(0.8)
@@ -66,6 +86,8 @@ struct FoodView: View {
             row("Sipariş", "\(a?.byKind["siparis"] ?? 0) · \(y?.byKind["siparis"] ?? 0)")
             row("Harcama", "\((a?.spent ?? 0).tr) · \((y?.spent ?? 0).tr) ₺")
             row("Birlikte yenen", "\(stats?.togetherMeals ?? 0) öğün")
+            Text("Birlikte: ikiniz yarım saat içinde yemek girerseniz ya da \"Birlikte yiyoruz\" açıkken girerseniz sayılır.")
+                .font(.pop(10)).foregroundStyle(Color.mute).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 2)
             dash.padding(.vertical, 6)
             HStack { Text("Toplam").font(.pop(14, .heavy)); Spacer(); Text("\(fmt(total)) lokma").font(.pop(14, .heavy)) }
         }

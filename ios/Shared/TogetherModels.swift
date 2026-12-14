@@ -179,3 +179,34 @@ extension API {
     func foodStats() async throws -> FoodStats { try await get("/food/stats?days=7") }
     func stepsStats() async throws -> StepsStats { try await get("/steps?days=7") }
 }
+
+
+// MARK: - Mısır'ın odası
+struct RoomItem: Codable, Identifiable, Hashable { var key: String; var name: String; var price: Int; var owned: Bool; var id: String { key } }
+struct RoomInfo: Codable { var pati: Int; var earned: Int; var earn: String; var items: [RoomItem] }
+
+// MARK: - Eski filmlerden istatistik
+struct HistoryFilm: Codable, Hashable, Identifiable {
+    var slug: String; var name: String; var year: Int?; var poster_url: String?; var asya: Double?; var yasin: Double?; var watched_date: String?
+    var id: String { slug + (watched_date ?? "") }
+}
+struct HistoryPerson: Codable { struct Dir: Codable { var name: String; var n: Int }; var films: Int; var avg: Double?; var liked: Int; var year: Int; var fives: Int; var director: Dir? }
+struct ClubHistory: Codable {
+    var commonCount: Int; var togetherCount: Int; var togetherMinutes: Int; var agreement: Int?; var sameRating: Int
+    var bothLoved: [HistoryFilm]; var fights: [HistoryFilm]; var together: [HistoryFilm]
+    var per: [String: HistoryPerson]; var generous: String?
+}
+
+// MARK: - Gardırop
+struct CatProfile: Codable { var fur: String; var eyes: String; var outfit: String; var hat: String; var face: String; var neck: String }
+struct CatDetail: Codable { var profile: CatProfile }
+typealias CatOptions = [String: [String: String]]
+
+extension API {
+    func room() async throws -> RoomInfo { try await get("/room") }
+    func buyRoomItem(_ key: String) async throws -> RoomInfo { try JSONDecoder().decode(RoomInfo.self, from: try await raw("POST", "/room/buy", body: ["key": key])) }
+    func clubHistory() async throws -> ClubHistory { try await get("/club/history") }
+    func catOptions() async throws -> CatOptions { try await get("/cats/options") }
+    func cat(_ who: String) async throws -> CatDetail { try await get("/cats/\(who)") }
+    func setCatProfile(_ patch: [String: String]) async throws { _ = try await raw("PUT", "/cats/me/profile", body: patch) }
+}

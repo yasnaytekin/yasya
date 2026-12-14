@@ -133,6 +133,20 @@ async function call(tok, method, p, body) {
   const dry = require('../src/core').q(`SELECT COUNT(*) n FROM events WHERE type = 'push_dry_run'`)[0].n;
   ok(dry > 5, `push dry-run kayıtları (${dry})`);
 
+  console.log('Oda, birlikte yemek, film geçmişi');
+  r = await call(a, 'GET', '/room');
+  ok(r.status === 200 && typeof r.body.pati === 'number' && r.body.items.length === 5, 'oda ve pati', r.body);
+  r = await call(a, 'POST', '/room/buy', { key: 'saksi' });
+  ok(r.status === 200 ? r.body.items.find(i => i.key === 'saksi').owned : r.status === 400, 'saksı alımı (ya da yetersiz pati)', r.body);
+  r = await call(y, 'POST', '/pet/sleep');
+  ok(r.status === 200 && r.body.energy >= 0, 'Mısır uyudu', r.body);
+  const before = (await call(a, 'GET', '/food/stats?days=7')).body.togetherMeals;
+  r = await call(y, 'POST', '/food', { kind: 'ev', together: true });
+  ok(r.status === 200 && r.body.together, 'birlikte yemek kaydı', r.body);
+  ok((await call(a, 'GET', '/food/stats?days=7')).body.togetherMeals > before, 'birlikte yenen sayısı arttı');
+  r = await call(a, 'GET', '/club/history');
+  ok(r.status === 200 && r.body.commonCount >= 0 && r.body.per.asya, 'film geçmişi istatistiği', r.body);
+  console.log('    ortak film', r.body.commonCount, '· birlikte', r.body.togetherCount, '· uyum %' + r.body.agreement);
   console.log(`\n${pass} başarılı, ${failN} başarısız`);
   server.close(); fs.rmSync(tmp, { force: true }); for (const s of ['-wal', '-shm']) fs.rmSync(tmp + s, { force: true });
   process.exit(failN ? 1 : 0);

@@ -17,9 +17,18 @@ add('POST', '/food', async ({ user, body }) => {
   const kind = body.kind;
   if (!FOOD_KINDS[kind]) fail(400, 'Geçersiz yemek türü');
   const amount = body.amount == null || body.amount === '' ? null : num(body.amount, 0, 100000, 'Tutar');
+  const at = iso();
   const r = run('INSERT INTO food_logs (user, kind, place, amount, note, day, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-    user, kind, str(body.place, 80), amount, str(body.note, 200), dayOf(), iso());
+    user, kind, str(body.place, 80), amount, str(body.note, 200), dayOf(), at);
   pet.apply('food_log', user);
+  // "Birlikte yedik": diğerine de aynı anda kayıt düşer, böylece birlikte yenen öğün sayılır
+  if (body.together) {
+    run('INSERT INTO food_logs (user, kind, place, amount, note, day, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      partnerOf(user), kind, str(body.place, 80), null, 'birlikte', dayOf(), at);
+    pet.apply('together', user);
+    await notify(partnerOf(user), { title: `${NAME[user]} birlikte yediğinizi yazdı`, body: 'Sana da bir porsiyon eklendi', data: { type: 'food', kind, from: user } });
+    return { id: Number(r.lastInsertRowid), weight: weights(user).food, together: true };
+  }
   logEvent(user, 'activity', null);
   if (kind === 'siparis') await notify(partnerOf(user), { title: `🛵 ${NAME[user]} sipariş verdi`, body: body.place ? String(body.place).slice(0, 80) : 'Kedisi biraz daha tombullaştı', data: { type: 'food', kind, from: user } });
   else await refreshWidgets(USERS);
@@ -229,7 +238,7 @@ add('GET', '/map', () => ({
 add('GET', '/pet', () => pet.view());
 add('GET', '/pet.svg', () => raw(pet.svg(), { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' }));
 add('POST', '/pet/:action', async ({ user, params }) => {
-  if (!['feed', 'play', 'pet'].includes(params.action)) fail(400, 'Eylem feed, play ya da pet olmalı');
+  if (!['feed', 'play', 'pet', 'sleep'].includes(params.action)) fail(400, 'Eylem feed, play, pet ya da sleep olmalı');
   const v = pet.apply(params.action, user);
   logEvent(user, 'activity', null);
   await refreshWidgets(partnerOf(user));

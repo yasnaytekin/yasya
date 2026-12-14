@@ -56,9 +56,9 @@ struct PetInfo: Codable {
     var energy: Double?
     var mood: String?
     var scene: String?
-    /// Sunucuda hunger arttıkça acıkır; ekranda tokluk gösteriyoruz
-    var fullness: Double { max(0, min(100, 100 - (hunger ?? 50))) }
-    var isHungry: Bool { (hunger ?? 0) >= 60 }
+    /// Sunucudaki "hunger" alanı aslında tokluk: mama ile artar, zamanla azalır
+    var fullness: Double { max(0, min(100, hunger ?? 50)) }
+    var isHungry: Bool { (hunger ?? 100) < 30 }
 }
 
 struct Film: Codable, Hashable {

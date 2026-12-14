@@ -10,6 +10,7 @@ require('./src/routes/life');
 require('./src/routes/media');
 require('./src/routes/together');
 require('./src/routes/status');
+require('./src/routes/room');
 
 const server = http.createServer(handle);
 server.listen(config.port, () => console.log(`yasya dinlemede :${config.port}`));

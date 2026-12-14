@@ -1,0 +1,274 @@
+import SwiftUI
+import WebKit
+
+// MARK: - Mısır'ın odası (oyun alanı)
+
+struct PetView: View {
+    @EnvironmentObject var m: AppModel
+    @State private var room: RoomInfo?
+    @State private var bounce = false
+    @State private var toast: String?
+
+    /// Satın alınan eşyaların odadaki yerleri (358×400 çizim koordinatında)
+    static let spots: [String: CGRect] = [
+        "saksi": CGRect(x: 118, y: 236, width: 46, height: 42),
+        "akvaryum": CGRect(x: 4, y: 226, width: 76, height: 68),
+        "hamak": CGRect(x: 170, y: 150, width: 66, height: 60),
+        "projeksiyon": CGRect(x: 206, y: 292, width: 64, height: 58),
+    ]
+
+    var body: some View {
+        let p = m.summary?.pet
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text("\(p?.name ?? "Mısır")'ın odası").font(.pop(26, .heavy)).tracking(-0.6)
+                    Spacer()
+                    HStack(spacing: 4) {
+                        Image(systemName: "pawprint.fill").font(.system(size: 12))
+                        Text("\(room?.pati ?? 0)").font(.pop(13, .heavy))
+                    }
+                    .foregroundStyle(Color.brown).padding(.horizontal, 12).frame(height: 32).background(Color.kraft, in: Capsule())
+                }
+                .padding(.top, 4)
+
+                scene(p)
+
+                HStack(spacing: 10) {
+                    bar("Tokluk", p?.fullness ?? 0, Color(hex: 0x9A6B43))
+                    bar("Mutluluk", p?.happiness ?? 0, .burg)
+                    bar("Enerji", p?.energy ?? 0, .leaf)
+                }
+                Text(p?.mood ?? "").font(.pop(13, .bold)).foregroundStyle(Color.burg)
+
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Odayı süsle").font(.pop(16, .heavy))
+                    Spacer()
+                    Text("ikinizin patisi ortak").font(.pop(11)).foregroundStyle(Color.mute)
+                }
+                .padding(.top, 6)
+                ScrollView(.horizontal) {
+                    HStack(spacing: 8) { ForEach(room?.items ?? []) { shopCard($0) } }.padding(.vertical, 2)
+                }
+                .scrollIndicators(.hidden)
+                Text("Pati kazan: \(room?.earn ?? "")").font(.pop(11)).foregroundStyle(Color.mute)
+            }
+            .padding(.horizontal, 16).padding(.bottom, 30)
+        }
+        .scrollIndicators(.hidden)
+        .background(Color.paper.ignoresSafeArea())
+        .overlay(alignment: .top) {
+            if let toast {
+                Text(toast).font(.pop(13, .bold)).foregroundStyle(.white).padding(.horizontal, 16).frame(height: 38)
+                    .background(Color.ink, in: Capsule()).transition(.move(edge: .top).combined(with: .opacity)).padding(.top, 6)
+            }
+        }
+        .task { await load() }
+        .refreshable { await m.refresh(); await load() }
+    }
+
+    func scene(_ p: PetInfo?) -> some View {
+        GeometryReader { g in
+            let s = g.size.width / 358
+            ZStack(alignment: .topLeading) {
+                Image("room").resizable().frame(width: 358 * s, height: 400 * s)
+                // duvardaki çerçevede ilk randevu fotoğrafı
+                AsyncImage(url: API.shared.imageURL("/cover.jpg")) { $0.resizable().scaledToFill() } placeholder: { Color(hex: 0xFBF7EE) }
+                    .frame(width: 58 * s, height: 64 * s).clipped().offset(x: 192 * s, y: 46 * s)
+                ForEach(room?.items.filter { $0.owned && Self.spots[$0.key] != nil } ?? []) { it in
+                    let r = Self.spots[it.key]!
+                    Image("item_\(it.key)").resizable().scaledToFit()
+                        .frame(width: r.width * s, height: r.height * s).offset(x: r.minX * s, y: r.minY * s)
+                }
+                CatImage(key: "pet", height: 141 * s)
+                    .frame(width: 136 * s, height: 141 * s)
+                    .scaleEffect(bounce ? 1.08 : 1, anchor: .bottom)
+                    .offset(x: 116 * s, y: (400 - 26 - 141) * s)
+                    .onTapGesture { act("pet", "Sevildi, mırladı") }
+                hot("Oyna", "circle.circle", x: 212, y: 222, s: s) { act("play", "Oynadınız") }
+                hot("Mama", "fork.knife", x: 266, y: 320, s: s) { act("feed", "Mama verildi") }
+                hot("Uyut", "moon.fill", x: 12, y: 286, s: s) { act("sleep", "Uykuya daldı") }
+            }
+        }
+        .aspectRatio(358 / 400, contentMode: .fit)
+        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+    }
+
+    func hot(_ t: String, _ icon: String, x: CGFloat, y: CGFloat, s: CGFloat, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Image(systemName: icon).font(.system(size: 12, weight: .bold)).foregroundStyle(Color.leaf)
+                Text(t).font(.pop(12, .bold)).foregroundStyle(Color.ink)
+            }
+            .padding(.horizontal, 10).frame(height: 32)
+            .background(.white, in: Capsule()).overlay(Capsule().stroke(Color.ink, lineWidth: 1.5))
+        }
+        .buttonStyle(.plain)
+        .offset(x: x * s, y: y * s)
+    }
+
+    func bar(_ t: String, _ v: Double, _ c: Color) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack { Text(t).font(.pop(11, .bold)); Spacer(); Text("\(Int(v))").font(.pop(11, .bold)) }
+            Bar(value: v / 100, color: c, track: Color.kraft, height: 8)
+        }
+    }
+
+    func shopCard(_ it: RoomItem) -> some View {
+        Button { buy(it) } label: {
+            VStack(spacing: 2) {
+                Image("item_\(it.key)").resizable().scaledToFit().frame(width: 64, height: 58)
+                Text(it.name).font(.pop(12, .bold)).foregroundStyle(Color.ink)
+                Text(it.owned ? "Odada" : "\(it.price) pati").font(.pop(11, .bold))
+                    .foregroundStyle(it.owned ? Color.darkLeaf : Color.brown)
+                    .padding(.horizontal, 8).padding(.vertical, 2)
+                    .background(it.owned ? Color(hex: 0xDCE8D6) : Color.kraft, in: Capsule())
+            }
+            .padding(8).frame(width: 108)
+            .background(.white, in: RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(it.owned ? Color.leaf : Color(hex: 0xE3DCCD), lineWidth: it.owned ? 2 : 1.5))
+        }
+        .buttonStyle(.plain)
+        .disabled(it.owned)
+    }
+
+    func act(_ action: String, _ msg: String) {
+        withAnimation(.spring(response: 0.25, dampingFraction: 0.4)) { bounce = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { withAnimation { bounce = false } }
+        show(msg)
+        m.run { try await API.shared.feedPet(action) }
+    }
+    func buy(_ it: RoomItem) {
+        Task {
+            do { room = try await API.shared.buyRoomItem(it.key); show("\(it.name) odaya kondu") }
+            catch { show(error.localizedDescription) }
+        }
+    }
+    func show(_ t: String) {
+        withAnimation { toast = t }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) { withAnimation { if toast == t { toast = nil } } }
+    }
+    func load() async { room = (try? await API.shared.room()) ?? room }
+}
+
+// MARK: - Gardırop
+
+struct WardrobeView: View {
+    @EnvironmentObject var m: AppModel
+    @State private var options: CatOptions = [:]
+    @State private var profile: CatProfile?
+    @State private var tab = "hat"
+    @State private var svg = ""
+    @State private var saving = false
+
+    let tabs: [(String, String)] = [("fur", "Kürk"), ("eyes", "Göz"), ("outfit", "Kıyafet"), ("hat", "Şapka"), ("neck", "Aksesuar"), ("face", "Gözlük")]
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 14) {
+                HStack {
+                    Text("Gardırop").font(.pop(28, .heavy)).tracking(-0.8)
+                    Spacer()
+                    Text("\(m.name(m.me)) · \(options["fur"]?[profile?.fur ?? ""] ?? "")").font(.pop(12, .bold)).foregroundStyle(Color.burg)
+                }
+                ZStack {
+                    Ellipse().fill(Color.sage)
+                    SVGView(svg: svg).frame(width: 176, height: 182).padding(.top, 8)
+                    if saving { ProgressView().tint(.burg) }
+                }
+                .frame(width: 190, height: 218)
+                .overlay(Ellipse().strokeBorder(Color.brown, lineWidth: 10))
+                .overlay(Ellipse().inset(by: 10).strokeBorder(Color(hex: 0xC9A27E), lineWidth: 3))
+
+                // askı rafı
+                VStack(spacing: 0) {
+                    RoundedRectangle(cornerRadius: 3).fill(Color.brown).frame(height: 5)
+                    HStack(alignment: .top) {
+                        ForEach(Array(tabs.enumerated()), id: \.offset) { i, t in
+                            Button { tab = t.0 } label: {
+                                VStack(spacing: 0) {
+                                    Rectangle().fill(Color.brown).frame(width: 2, height: 12)
+                                    Text(t.1).font(.pop(11, .bold)).foregroundStyle(tab == t.0 ? .white : Color.ink)
+                                        .padding(.horizontal, 8).padding(.vertical, 6)
+                                        .background(tab == t.0 ? Color.burg : Color.kraft, in: RoundedRectangle(cornerRadius: 8))
+                                }
+                                .rotationEffect(.degrees([-4, 3, -2, 4, -3, 2][i]), anchor: .top)
+                            }
+                            .buttonStyle(.plain).frame(maxWidth: .infinity)
+                        }
+                    }
+                }
+
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
+                    ForEach(sortedOptions, id: \.0) { key, label in
+                        let on = value(tab) == key
+                        Button { choose(key) } label: {
+                            VStack(spacing: 2) {
+                                Image(systemName: icon).font(.system(size: 13, weight: .semibold))
+                                Text(label).font(.pop(11, .semibold)).lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.8)
+                            }
+                            .foregroundStyle(on ? .white : Color.ink)
+                            .frame(maxWidth: .infinity).frame(height: 54)
+                            .background(on ? Color.leaf : .white, in: RoundedRectangle(cornerRadius: 12))
+                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(on ? .clear : Color(hex: 0xE3DCCD), lineWidth: 1.5))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                Text("Seçtiğin her şey widget'lara ve \(m.name(m.partner))'nın ekranına da yansır.").font(.pop(11)).foregroundStyle(Color.mute)
+            }
+            .padding(.horizontal, 16).padding(.bottom, 30)
+        }
+        .scrollIndicators(.hidden)
+        .background(Color.paper.ignoresSafeArea())
+        .task { await load() }
+    }
+
+    var icon: String {
+        switch tab { case "fur": "paintpalette"; case "eyes": "eye"; case "outfit": "tshirt"; case "hat": "crown"; case "face": "eyeglasses"; default: "sparkles" }
+    }
+    var sortedOptions: [(String, String)] {
+        let o = options[tab] ?? [:]
+        return o.sorted { ($0.key == "yok" ? 0 : 1, $0.value) < ($1.key == "yok" ? 0 : 1, $1.value) }.map { ($0.key, $0.value) }
+    }
+    func value(_ k: String) -> String? {
+        guard let p = profile else { return nil }
+        switch k { case "fur": return p.fur; case "eyes": return p.eyes; case "outfit": return p.outfit; case "hat": return p.hat; case "face": return p.face; default: return p.neck }
+    }
+    func choose(_ key: String) {
+        guard var p = profile else { return }
+        switch tab { case "fur": p.fur = key; case "eyes": p.eyes = key; case "outfit": p.outfit = key; case "hat": p.hat = key; case "face": p.face = key; default: p.neck = key }
+        profile = p
+        let t = tab
+        Task {
+            saving = true; defer { saving = false }
+            do { try await API.shared.setCatProfile([t: key]); await preview(); await m.refresh() }
+            catch { m.error = error.localizedDescription }
+        }
+    }
+    func preview() async { svg = (try? await API.shared.svg("/cats/\(m.me)/film.svg?scene=normal")) ?? svg }
+    func load() async {
+        options = (try? await API.shared.catOptions()) ?? [:]
+        profile = (try? await API.shared.cat(m.me))?.profile
+        await preview()
+    }
+}
+
+/// Sunucunun SVG kedisini olduğu gibi gösterir
+struct SVGView: UIViewRepresentable {
+    var svg: String
+    func makeUIView(context: Context) -> WKWebView {
+        let w = WKWebView(); w.isOpaque = false; w.backgroundColor = .clear; w.scrollView.backgroundColor = .clear
+        w.scrollView.isScrollEnabled = false; w.isUserInteractionEnabled = false
+        return w
+    }
+    func updateUIView(_ w: WKWebView, context: Context) {
+        guard context.coordinator.last != svg else { return }
+        context.coordinator.last = svg
+        w.loadHTMLString("""
+        <html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;background:transparent;height:100%}svg{width:100%;height:100%;display:block}</style></head><body>\(svg)</body></html>
+        """, baseURL: nil)
+    }
+    func makeCoordinator() -> C { C() }
+    final class C { var last = "" }
+}

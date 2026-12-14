@@ -36,12 +36,13 @@ enum Store {
     static func image(_ key: String) -> Data? { try? Data(contentsOf: imageURL(key)) }
 
     /// Uzak resimleri (afişler) App Group'ta önbelleğe al; widget her seferinde yeniden indirmesin
-    static func cachedImageData(_ urlString: String?) async -> Data? {
+    static func cachedImageData(_ urlString: String?, timeout: Double = 15) async -> Data? {
         guard let s = urlString, let url = URL(string: s) else { return nil }
         let name = "c-" + String(s.utf8.reduce(UInt64(5381)) { ($0 &* 33) &+ UInt64($1) }, radix: 36) + ".img"
         let file = container.appendingPathComponent(name)
         if let d = try? Data(contentsOf: file) { return d }
-        guard let res = try? await URLSession.shared.data(from: url) else { return nil }
+        var req = URLRequest(url: url); req.timeoutInterval = timeout
+        guard let res = try? await URLSession.shared.data(for: req) else { return nil }
         let d = res.0
         try? d.write(to: file, options: .atomic)
         return d
@@ -108,9 +109,10 @@ struct API {
     }
 
     func feedPet(_ action: String = "feed") async throws { try await raw("POST", "/pet/\(action)") }
-    func logFood(_ kind: FoodKind, place: String? = nil) async throws {
+    func logFood(_ kind: FoodKind, place: String? = nil, together: Bool = false) async throws {
         var b: [String: Any] = ["kind": kind.rawValue]
         if let place, !place.isEmpty { b["place"] = place }
+        if together { b["together"] = true }
         try await raw("POST", "/food", body: b)
     }
     func poke(_ kind: PokeKind) async throws { try await raw("POST", "/poke", body: ["kind": kind.rawValue]) }

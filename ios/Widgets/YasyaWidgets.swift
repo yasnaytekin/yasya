@@ -34,31 +34,55 @@ struct YasyaProvider: TimelineProvider {
         }
     }
 
+    /// Widget'ın süresi kısıtlı: önce diskteki önbelleği kullan, ağdan gelenleri paralel ve kısa zaman aşımıyla indir.
     private func load() async -> YasyaEntry {
         guard Store.isPaired else { return YasyaEntry(date: .now, summary: nil, poster: nil, petImage: nil, stepsCat: nil) }
-        let s = (try? await API.shared.summary()) ?? Store.lastSummary
-        var poster: UIImage?
-        if let d = await Store.cachedImageData(s?.films?.today?.poster_url) { poster = UIImage(data: d)?.preparingThumbnail(of: CGSize(width: 120, height: 180)) }
-        let petImg = Store.image("pet").flatMap(UIImage.init(data:))
-        let leader = s?.steps?.leader ?? s?.me ?? "yasin"
-        let cat = Store.image("\(leader)-steps").flatMap(UIImage.init(data:))
-        func photo(_ u: String?) async -> UIImage? {
-            guard let u, let shot = s?.photos?.of(u), !shot.locked, let url = API.shared.imageURL(shot.url),
-                  let res = try? await URLSession.shared.data(from: url) else { return nil }
-            return UIImage(data: res.0)?.preparingThumbnail(of: CGSize(width: 160, height: 140))
-        }
-        let mine = await photo(s?.me), theirs = await photo(s?.partner)
+        let s = await withTimeout(6) { try? await API.shared.summary() } ?? Store.lastSummary
+
         var images: [String: UIImage] = [:]
-        for u in ["asya", "yasin"] { for k in ["film", "food", "steps"] { if let d = Store.image("\(u)-\(k)"), let i = UIImage(data: d) { images["\(u)-\(k)"] = i } } }
+        for u in ["asya", "yasin"] { for k in ["film", "food", "steps"] { if let i = Self.thumb(Store.image("\(u)-\(k)"), 270, 280) { images["\(u)-\(k)"] = i } } }
+        let petImg = Self.thumb(Store.image("pet"), 270, 280)
         if let petImg { images["pet"] = petImg }
-        func fetchPoster(_ url: String?) async -> UIImage? {
-            guard let d = await Store.cachedImageData(url) else { return nil }
-            return UIImage(data: d)?.preparingThumbnail(of: CGSize(width: 120, height: 180))
+        let leader = s?.steps?.leader ?? s?.me ?? "yasin"
+
+        // afişler (önbellekli) ve günün fotoğrafları: hepsi aynı anda
+        var urls: [String: String] = [:]
+        if let u = s?.films?.today?.poster_url { urls["today"] = u }
+        if let u = s?.films?.tonight?.poster_url { urls["tonight"] = u }
+        if let u = s?.films?.lastNight?.poster_url { urls["lastNight"] = u }
+        for (n, c) in (s?.films?.crossover ?? []).prefix(4).enumerated() { if let u = c.poster_url { urls["cross\(n)"] = u } }
+        let posters: [String: UIImage] = await withTaskGroup(of: (String, UIImage?).self) { g in
+            for (k, u) in urls { g.addTask { (k, Self.thumb(await Store.cachedImageData(u, timeout: 4), 120, 180)) } }
+            var out: [String: UIImage] = [:]
+            for await (k, i) in g { if let i { out[k] = i } }
+            return out
         }
-        if let i = await fetchPoster(s?.films?.tonight?.poster_url) { images["tonight"] = i }
-        if let i = await fetchPoster(s?.films?.lastNight?.poster_url) { images["lastNight"] = i }
-        for (n, c) in (s?.films?.crossover ?? []).prefix(4).enumerated() { if let i = await fetchPoster(c.poster_url) { images["cross\(n)"] = i } }
-        return YasyaEntry(date: .now, summary: s, poster: poster, petImage: petImg, stepsCat: cat, myPhoto: mine, partnerPhoto: theirs, images: images)
+        images.merge(posters) { a, _ in a }
+
+        async let mine = photo(s, s?.me)
+        async let theirs = photo(s, s?.partner)
+        return YasyaEntry(date: .now, summary: s, poster: posters["today"], petImage: petImg, stepsCat: images["\(leader)-steps"],
+                          myPhoto: await mine, partnerPhoto: await theirs, images: images)
+    }
+
+    static func thumb(_ d: Data?, _ w: CGFloat, _ h: CGFloat) -> UIImage? { d.flatMap(UIImage.init(data:))?.preparingThumbnail(of: CGSize(width: w, height: h)) }
+
+    private func photo(_ s: Summary?, _ u: String?) async -> UIImage? {
+        guard let u, let shot = s?.photos?.of(u), !shot.locked, let url = API.shared.imageURL(shot.url) else { return nil }
+        var req = URLRequest(url: url); req.timeoutInterval = 4
+        guard let res = try? await URLSession.shared.data(for: req) else { return nil }
+        return UIImage(data: res.0)?.preparingThumbnail(of: CGSize(width: 160, height: 140))
+    }
+}
+
+/// İş verilen sürede bitmezse nil döner (widget zaman aşımına düşmesin)
+func withTimeout<T: Sendable>(_ seconds: Double, _ work: @escaping @Sendable () async -> T?) async -> T? {
+    await withTaskGroup(of: T?.self) { g in
+        g.addTask { await work() }
+        g.addTask { try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000)); return nil }
+        let first = await g.next() ?? nil
+        g.cancelAll()
+        return first
     }
 }
 
@@ -450,7 +474,7 @@ extension Summary {
         location: LocationInfo(distance: .init(km: 39, together: false, hidden: false)),
         steps: StepsInfo(today: ["asya": 6400, "yasin": 10250], leader: "yasin"),
         food: FoodInfo(today: ["asya": [.init(kind: "siparis", n: 1), .init(kind: "ev", n: 2)], "yasin": [.init(kind: "ev", n: 2)]]),
-        pet: PetInfo(name: "Mısır", hunger: 72, happiness: 70, energy: 55, mood: "Acıktı", scene: "ac"),
+        pet: PetInfo(name: "Mısır", hunger: 25, happiness: 70, energy: 55, mood: "Acıktı", scene: "ac"),
         films: FilmsInfo(today: Film(slug: "arlington-road", title: "Arlington Road", year: 1999, runtime: 117, reasons: ["Asya'nın watchlist'inde"]))
     )
 }

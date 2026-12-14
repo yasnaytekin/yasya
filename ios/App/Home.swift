@@ -3,7 +3,7 @@ import SwiftUI
 // MARK: - Kök: koyu hap alt menü + itilen ekranlar
 
 enum Tab: String, CaseIterable { case ana, harita, yemek, adim, film }
-enum Route: Hashable { case pet, ajanda, foto, pasaport, kulup }
+enum Route: Hashable { case pet, ajanda, foto, pasaport, kulup, gardirop }
 
 struct RootView: View {
     @EnvironmentObject var m: AppModel
@@ -29,6 +29,7 @@ struct RootView: View {
                         case .foto: PhotoDayView()
                         case .pasaport: PassportView()
                         case .kulup: ClubView()
+                        case .gardirop: WardrobeView()
                         }
                     }
                 }
@@ -133,6 +134,7 @@ struct HomeView: View {
                 Label("Mısır", systemImage: "pawprint.fill").font(.pop(13, .bold)).foregroundStyle(Color.ink)
                     .padding(.horizontal, 14).frame(height: 40).background(Color.kraft, in: Capsule())
             }
+            circle("tshirt") { go(.gardirop) }
             circle("calendar") { go(.ajanda) }
             circle("camera") { go(.foto) }
         }
