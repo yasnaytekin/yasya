@@ -103,6 +103,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (Store.paired) PushService.register()   // her açılışta bildirim kaydını tazele (sunucu silmiş olabilir)
         if (Store.paired) lifecycleScope.launch {
             StepSync.push(this@MainActivity)
             LocationSync.start(this@MainActivity)
