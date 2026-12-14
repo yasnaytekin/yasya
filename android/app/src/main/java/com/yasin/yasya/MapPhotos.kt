@@ -71,10 +71,15 @@ object LocationSync : LocationListener {
         }
         if (running) return
         running = true
-        listOf(LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER).forEach { p ->
-            runCatching { lm.requestLocationUpdates(p, 30_000L, 50f, this, c.mainLooper) }
-        }
+        // Pil dostu: GPS yok, sadece ağ/Wi-Fi konumu; en sık 2 dakikada bir ya da 100 m'de bir
+        runCatching { lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 120_000L, 100f, this, c.mainLooper) }
         last?.let { send(it) }
+    }
+    /** Uygulama arka plana geçince konumu bırak */
+    fun stop(c: Context) {
+        if (!running) return
+        running = false
+        runCatching { c.getSystemService(LocationManager::class.java)?.removeUpdates(this) }
     }
     override fun onLocationChanged(l: Location) { last = l; send(l) }
     private fun send(l: Location) {

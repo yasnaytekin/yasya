@@ -95,7 +95,10 @@ final class LocationSync: NSObject, CLLocationManagerDelegate {
         live = true
         switch manager.authorizationStatus {
         case .notDetermined: manager.requestWhenInUseAuthorization()
-        case .authorizedAlways, .authorizedWhenInUse: manager.startUpdatingLocation()
+        case .authorizedAlways, .authorizedWhenInUse:
+            manager.desiredAccuracy = kCLLocationAccuracyHundredMeters   // GPS'i sonuna kadar zorlamasın
+            manager.distanceFilter = 50
+            manager.startUpdatingLocation()
         default: break
         }
     }

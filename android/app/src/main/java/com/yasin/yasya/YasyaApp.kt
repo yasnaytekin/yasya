@@ -21,7 +21,7 @@ class YasyaApp : Application() {
         createChannel()
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) { Tracker.sessionBegan() }
-            override fun onStop(owner: LifecycleOwner) { Tracker.sessionEnded() }
+            override fun onStop(owner: LifecycleOwner) { Tracker.sessionEnded(); LocationSync.stop(this@YasyaApp) }
         })
     }
 
