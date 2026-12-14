@@ -78,11 +78,15 @@ async function fcmSend(device, message) {
 }
 
 // ------------------------------------------------------------------ ortak
-const DEAD = new Set(['BadDeviceToken', 'Unregistered', 'DeviceTokenNotForTopic', 'UNREGISTERED', 'INVALID_ARGUMENT']);
+// INVALID_ARGUMENT ölü token demek değil (çoğu zaman mesajda hata var); cihazı silme
+const DEAD = new Set(['BadDeviceToken', 'Unregistered', 'DeviceTokenNotForTopic', 'UNREGISTERED']);
 function dropIfDead(device, res) {
   if (!res.ok && (res.status === 410 || DEAD.has(res.reason))) run('DELETE FROM devices WHERE token = ?', device.token);
 }
-const toStrings = o => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [k, typeof v === 'string' ? v : JSON.stringify(v)]));
+// FCM veri anahtarlarında "from", "notification", "message_type" ve google./gcm. ile başlayanlar yasak (INVALID_ARGUMENT)
+const RESERVED = k => ['from', 'notification', 'message_type', 'collapse_key'].includes(k) || /^(google|gcm)\./.test(k);
+const toStrings = o => Object.fromEntries(Object.entries(o || {}).filter(([, v]) => v != null)
+  .map(([k, v]) => [RESERVED(k) ? 'x_' + k : k, typeof v === 'string' ? v : JSON.stringify(v)]));
 
 function inQuietHours(userRow, d = new Date()) {
   if (!userRow || !userRow.quiet_on) return false;

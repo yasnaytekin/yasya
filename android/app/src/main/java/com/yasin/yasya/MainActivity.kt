@@ -35,7 +35,10 @@ object Model {
     var paired by mutableStateOf(false)
     var summary by mutableStateOf<JSONObject?>(null)
     var error by mutableStateOf<String?>(null)
+    /** Kısa "gönderildi" bildirimi */
+    var notice by mutableStateOf<String?>(null)
     val scope: CoroutineScope = MainScope()
+    private var catSig: String? = null
     val me get() = Store.me ?: "asya"
     val partner get() = Store.partner
 
@@ -46,17 +49,25 @@ object Model {
     suspend fun refresh() {
         if (!Store.paired) return
         runCatching { summary = Api.summary(); error = null }.onFailure { error = it.message }
-        CatCache.clear()
+        // Kedileri sadece görünüşleri değiştiyse yeniden çiz (her dokunuşta çizmek uygulamayı yavaşlatıyordu)
+        val sig = summary?.o("cats")?.toString() + "|" + summary?.o("pet")?.optString("scene") + summary?.o("pet")?.optString("name")
+        val changed = sig != catSig
+        if (changed) { catSig = sig; if (CatCache.mem.isNotEmpty()) CatCache.clear() }
+        // widget'ları arka planda yenile, ekranı bekletmesin
         YasyaWidgets.appContext?.let { c ->
-            c.cacheDir.listFiles { f -> f.name.startsWith("w-") }?.forEach { it.delete() }   // kedi resimleri değişmiş olabilir
-            updateAllWidgets(c)
+            scope.launch(Dispatchers.IO) {
+                if (changed) c.cacheDir.listFiles { f -> f.name.startsWith("w-") }?.forEach { it.delete() }
+                updateAllWidgets(c)
+            }
         }
     }
-    /** Arka planda iş yap, bitince özeti yenile */
-    fun run(sound: Boolean = true, work: suspend () -> Unit) {
+    /** Arka planda iş yap, bitince özeti yenile. done: başarıyla bitince gösterilecek kısa yazı */
+    fun run(sound: Boolean = true, done: String? = null, work: suspend () -> Unit) {
         if (sound) Sounds.tap()
         scope.launch {
-            runCatching { work() }.onFailure { error = it.message }
+            runCatching { work() }
+                .onSuccess { if (done != null) notice = done }
+                .onFailure { error = it.message ?: "Gönderilemedi, internetini kontrol et" }
             refresh()
         }
     }
@@ -155,6 +166,14 @@ fun Root(deepLink: String?, consumed: () -> Unit) {
         Model.error?.let { msg ->
             val ctx = androidx.compose.ui.platform.LocalContext.current
             LaunchedEffect(msg) { Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show(); Model.error = null }
+        }
+        Model.notice?.let { msg ->
+            LaunchedEffect(msg) { kotlinx.coroutines.delay(1800); Model.notice = null }
+            Row(Modifier.align(Alignment.TopCenter).padding(top = 10.dp).clip(RoundedCornerShape(50)).background(C.ink).padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.CheckCircle, null, tint = C.pink, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
+                T(msg, 13, FontWeight.Bold, Color.White)
+            }
         }
     }
 }

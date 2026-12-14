@@ -78,6 +78,8 @@ val STATUSES = listOf(
     val s = Model.summary
     val me = Model.me; val partner = Model.partner
     var other by remember { mutableStateOf(false) }
+    var sent by remember { mutableStateOf<String?>(null) }   // son basılan dürtme, kısa süre yeşil kalır
+    LaunchedEffect(sent) { if (sent != null) { kotlinx.coroutines.delay(2500); sent = null } }
     var otherText by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
         // başlık
@@ -132,8 +134,9 @@ val STATUSES = listOf(
         POKES.chunked(3).forEachIndexed { r, row ->
             Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 row.forEachIndexed { c, (k, title) ->
-                    OutlinePill(title, selected = k == "durt", modifier = Modifier.weight(1f).rotate(listOf(-2f, 1.5f, -1f, 1.5f, -1.5f, 2f)[r * 3 + c])) {
-                        Sounds.pop(); Tracker.tap("dürt.$k"); Model.run(sound = false) { Api.poke(k) }
+                    OutlinePill(title, selected = k == (sent ?: "durt"), modifier = Modifier.weight(1f).rotate(listOf(-2f, 1.5f, -1f, 1.5f, -1.5f, 2f)[r * 3 + c])) {
+                        sent = k; Sounds.pop(); Tracker.tap("dürt.$k")
+                        Model.run(sound = false, done = "${dativeOf(partner)} gönderildi: $title") { Api.poke(k) }
                     }
                 }
             }
@@ -169,7 +172,7 @@ val STATUSES = listOf(
 
 fun sendStatus(kind: String, text: String?) {
     val l = LocationSync.last
-    Model.run { Api.status(kind, text, l?.latitude, l?.longitude) }
+    Model.run(done = "${dativeOf(Model.partner)} haber verildi") { Api.status(kind, text, l?.latitude, l?.longitude) }
 }
 
 fun statusLine(st: org.json.JSONObject): String {

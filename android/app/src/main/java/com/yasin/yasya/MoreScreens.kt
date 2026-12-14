@@ -198,10 +198,10 @@ import java.time.format.DateTimeFormatter
                 val r = spots.getValue(it.optString("key"))
                 Image(painterResource(icons.getValue(it.optString("key"))), null, Modifier.offset((r[0] * s).dp, (r[1] * s).dp).size((r[2] * s).dp, (r[3] * s).dp))
             }
-            CatImage("pet", (141 * s).dp, Modifier.offset((116 * s).dp, ((400 - 26 - 141) * s).dp).width((136 * s).dp).tap("misir.sev") { Model.run { Api.pet("pet") } })
+            CatImage("pet", (141 * s).dp, Modifier.offset((116 * s).dp, ((400 - 26 - 141) * s).dp).width((136 * s).dp).tap("misir.sev") { Model.run(done = "Sevildi, mırladı") { Api.pet("pet") } })
             listOf(Triple("Oyna", "play", listOf(212f, 222f)), Triple("Mama", "feed", listOf(266f, 320f)), Triple("Uyut", "sleep", listOf(12f, 286f))).forEach { (t, a, xy) ->
                 Box(Modifier.offset((xy[0] * s).dp, (xy[1] * s).dp).clip(RoundedCornerShape(50)).background(Color.White).border(1.5.dp, C.ink, RoundedCornerShape(50))
-                    .tap("misir.$a") { Model.run { Api.pet(a) } }.padding(horizontal = 12.dp, vertical = 6.dp)) { T(t, 12, FontWeight.Bold) }
+                    .tap("misir.$a") { Model.run(done = mapOf("feed" to "Mama verildi", "play" to "Oynadınız", "sleep" to "Uykuya daldı")[a]) { Api.pet(a) } }.padding(horizontal = 12.dp, vertical = 6.dp)) { T(t, 12, FontWeight.Bold) }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

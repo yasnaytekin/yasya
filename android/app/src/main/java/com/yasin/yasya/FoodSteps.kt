@@ -77,7 +77,10 @@ val LOKMA = mapOf("ev" to "0,8", "disarida" to "1,2", "siparis" to "1,5", "tatli
                     Box(Modifier.size(100.dp).clip(CircleShape).background(Color.White).border(BorderStroke(7.dp, if (k == "siparis") C.leaf else C.kraft), CircleShape)
                         .tap("yemek.$k") {
                             val t = together; together = false
-                            scope.launch { runCatching { Api.food(k, t) }.onFailure { Model.error = it.message }; load(); Model.refresh() }
+                            scope.launch {
+                                runCatching { Api.food(k, t) }.onSuccess { Model.notice = "$title kaydedildi" + if (t) " (ikinize)" else "" }.onFailure { Model.error = it.message }
+                                load(); Model.refresh()
+                            }
                         }, contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) { T(title, 12, FontWeight.Bold, maxLines = 1); T("${LOKMA[k]} lokma", 10, FontWeight.SemiBold, C.mute) }
                     }
