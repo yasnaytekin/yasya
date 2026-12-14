@@ -29,6 +29,8 @@ final class AppModel: ObservableObject {
     @Published var paired = Store.isPaired
     @Published var summary: Summary? = Store.lastSummary
     @Published var error: String?
+    /// Kısa "gönderildi" şeridi
+    @Published var notice: String?
     @Published var busy = false
     /// kedi resimleri yeniden çizilince artar; resimli görünümler kendini yeniler
     @Published var imageVersion = 0
@@ -63,20 +65,29 @@ final class AppModel: ObservableObject {
     }
 
     /// Bir eylemi yap, sonra her şeyi tazele
-    func run(_ work: @escaping () async throws -> Void) {
-        Sound.tap()
+    func run(done: String? = nil, sound: Bool = true, _ work: @escaping () async throws -> Void) {
+        if sound { Sound.tap() }
         Task {
             busy = true; defer { busy = false }
-            do { try await work(); UIImpactFeedbackGenerator(style: .medium).impactOccurred() }
+            do {
+                try await work()
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                if let done { show(done) }
+            }
             catch { self.error = error.localizedDescription }
             await refresh()
         }
+    }
+    func show(_ text: String) {
+        withAnimation(.spring(response: 0.3)) { notice = text }
+        let t = text
+        Task { try? await Task.sleep(nanoseconds: 1_800_000_000); if notice == t { withAnimation { notice = nil } } }
     }
 
     /// Haber ver: varsa taze konumu da ekler (sunucu semti bulup bildirime yazar)
     func sendStatus(_ k: StatusKind, text: String? = nil) {
         let loc = LocationSync.shared.recent
-        run { try await API.shared.status(k, text: text, lat: loc?.coordinate.latitude, lng: loc?.coordinate.longitude) }
+        run(done: "\(dative(partner)) haber verildi") { try await API.shared.status(k, text: text, lat: loc?.coordinate.latitude, lng: loc?.coordinate.longitude) }
     }
 
     func pair(server: String, code: String) async {

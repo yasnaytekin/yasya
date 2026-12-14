@@ -60,7 +60,7 @@ struct FoodView: View {
         return Button {
             flash = k
             let t = together
-            m.run { try await API.shared.logFood(k, together: t); await load() }
+            m.run(done: "\(k.title) kaydedildi" + (t ? " (ikinize)" : "")) { try await API.shared.logFood(k, together: t); await load() }
             together = false
         } label: {
             VStack(spacing: 0) {

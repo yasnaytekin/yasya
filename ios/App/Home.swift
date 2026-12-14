@@ -20,6 +20,7 @@ struct RootView: View {
                             .safeAreaPadding(.bottom, 72)
                         DarkNav(tab: $tab).padding(.horizontal, 12).padding(.bottom, 2)
                     }
+                    .overlay(alignment: .top) { NoticeBar() }
                     .background(Color.paper.ignoresSafeArea())
                     .toolbar(.hidden, for: .navigationBar)
                     .navigationDestination(for: Route.self) { r in
@@ -106,6 +107,7 @@ struct HomeView: View {
     var go: (Route) -> Void
     @State private var otherOpen = false
     @State private var otherText = ""
+    @State private var sent: PokeKind?
 
     var body: some View {
         ScrollView {
@@ -178,11 +180,18 @@ struct HomeView: View {
             let rot: [Double] = [-2, 1.5, -1, 1.5, -1.5, 2]
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 8) {
                 ForEach(Array(PokeKind.allCases.enumerated()), id: \.offset) { i, k in
-                    Button { Sound.pop(); Tracker.shared.tap("dürt.\(k.rawValue)"); m.run { try await API.shared.poke(k) } } label: {
-                        Text(k.title).font(.pop(14, .bold)).frame(maxWidth: .infinity).frame(height: 46)
-                            .foregroundStyle(k == .durt ? .white : Color.ink)
-                            .background(k == .durt ? Color.leaf : .white, in: Capsule())
-                            .overlay(Capsule().stroke(Color.ink, lineWidth: k == .durt ? 0 : 1.5))
+                    let on = k == (sent ?? .durt)
+                    Button {
+                        Sound.pop(); Tracker.shared.tap("dürt.\(k.rawValue)")
+                        withAnimation(.spring(response: 0.25)) { sent = k }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { if sent == k { withAnimation { sent = nil } } }
+                        m.run(done: "\(m.dative(m.partner)) gönderildi: \(k.title)", sound: false) { try await API.shared.poke(k) }
+                    } label: {
+                        Text(k.title).font(.pop(14, .bold)).lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity).frame(height: 46)
+                            .foregroundStyle(on ? .white : Color.ink)
+                            .background(on ? Color.leaf : .white, in: Capsule())
+                            .overlay(Capsule().stroke(Color.ink, lineWidth: on ? 0 : 1.5))
+                            .scaleEffect(sent == k ? 1.06 : 1)
                             .rotationEffect(.degrees(rot[i]))
                     }
                     .buttonStyle(.plain)
@@ -306,4 +315,22 @@ struct SofaCard: View {
         .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
     }
     func label(_ u: String) -> String { (m.summary?.cats?[u]?.weights?["film"]?.label ?? "").lowercased(with: Locale(identifier: "tr_TR")) }
+}
+
+
+/// Üstte kısa süre görünen "gönderildi" şeridi
+struct NoticeBar: View {
+    @EnvironmentObject var m: AppModel
+    var body: some View {
+        if let t = m.notice {
+            HStack(spacing: 8) {
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.pinkSoft)
+                Text(t).font(.pop(13, .bold)).foregroundStyle(.white).lineLimit(1)
+            }
+            .padding(.horizontal, 16).frame(height: 40)
+            .background(Color.ink, in: Capsule())
+            .padding(.top, 6)
+            .transition(.move(edge: .top).combined(with: .opacity))
+        }
+    }
 }
