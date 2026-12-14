@@ -130,7 +130,7 @@ enum FoodKind: String, CaseIterable, Identifiable {
 }
 
 enum PokeKind: String, CaseIterable, Identifiable {
-    case durt, op, saril, ozledim, aciktim, eve_gel
+    case durt, op, saril, ozledim, aciktim, seviyorum
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -139,7 +139,7 @@ enum PokeKind: String, CaseIterable, Identifiable {
         case .saril: "Sarıl"
         case .ozledim: "Özledim"
         case .aciktim: "Acıktım"
-        case .eve_gel: "Eve gel"
+        case .seviyorum: "Seni seviyorum"
         }
     }
 }

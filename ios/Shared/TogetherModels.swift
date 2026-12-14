@@ -252,3 +252,23 @@ extension API {
     func setPlaceStatus(_ id: Int, _ status: String) async throws { try await raw("PATCH", "/places/\(id)", body: ["status": status]) }
     func deletePlace(_ id: Int) async throws { try await raw("DELETE", "/places/\(id)") }
 }
+
+// MARK: - Yemek kayıtları ve anlık konum
+struct FoodLog: Codable, Identifiable, Hashable {
+    var id: Int; var user: String; var kind: String; var place: String?; var note: String?; var day: String; var created_at: String
+    var kindTitle: String { FoodKind(rawValue: kind)?.title ?? kind }
+    var together: Bool { note == "birlikte" }
+    var time: String {
+        let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let d = f.date(from: created_at) ?? ISO8601DateFormatter().date(from: created_at)
+        guard let d else { return "" }
+        return d.formatted(.dateTime.hour().minute().locale(Locale(identifier: "tr_TR")))
+    }
+}
+struct LocationNow: Codable { var me: LocationInfo.Who?; var partner: LocationInfo.Who?; var distance: LocationInfo.Distance? }
+
+extension API {
+    func foodLogs(days: Int = 7) async throws -> [FoodLog] { try await get("/food?days=\(days)") }
+    func deleteFood(_ id: Int) async throws { try await raw("DELETE", "/food/\(id)") }
+    func locationNow() async throws -> LocationNow { try await get("/location") }
+}

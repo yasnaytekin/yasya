@@ -52,6 +52,7 @@ const POKES = {
   saril:   { e: '🤗', t: n => `${n} sana sarıldı` },
   ozledim: { e: '🥺', t: n => `${n} seni özledi` },
   aciktim: { e: '🍕', t: n => `${n} acıktı` },
+  seviyorum: { e: '', t: n => `${n}: seni seviyorum` },
   eve_gel: { e: '🏠', t: n => `${n}: eve gel` },
 };
 add('GET', '/poke/kinds', () => Object.fromEntries(Object.entries(POKES).map(([k, v]) => [k, `${v.e} ${v.t('').trim()}`])), { auth: false });

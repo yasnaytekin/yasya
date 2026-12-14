@@ -1,6 +1,7 @@
 import SwiftUI
 import PhotosUI
 import CoreLocation
+import UIKit
 
 // MARK: - İlçe sınırları (Resources/istanbul-ilceler.json, sadeleştirilmiş)
 
@@ -57,7 +58,9 @@ struct MapScreen: View {
     @EnvironmentObject var m: AppModel
     var go: (Route) -> Void = { _ in }
     @State private var data: MapOverview?
-    @State private var zoom: CGFloat = 1
+    @State private var loc: LocationNow?
+    @State private var myPoint: CLLocationCoordinate2D?
+    @State private var zoom: CGFloat = 1.7
     @State private var pinch: CGFloat = 1
     @State private var pan: CGSize = .zero
     @State private var drag: CGSize = .zero
@@ -76,39 +79,53 @@ struct MapScreen: View {
         }
     }
 
+    // ikinizin evleri (ilçe merkezleri)
+    struct Home: Identifiable { let user: String; let district: String; var id: String { user } }
+    static let homes = [Home(user: "yasin", district: "Çekmeköy"), Home(user: "asya", district: "Avcılar")]
+    static let tints: [Color] = [Color(hex: 0xF7F1E4), Color(hex: 0xF2E9D8), Color(hex: 0xF5EDE2), Color(hex: 0xEFE6D3)]
+
     var scale: CGFloat { zoom * pinch }
     var stamped: Set<String> { Set(data?.stamps.map(\.district) ?? []) }
 
     var body: some View {
         GeometryReader { g in
-            ZStack {
-                Color(hex: 0xCFE0E3).ignoresSafeArea()
+            ZStack(alignment: .topLeading) {
+                Color(hex: 0xCFE2E2)
                 mapLayer
                     .scaleEffect(scale, anchor: .topLeading)
                     .offset(x: pan.width + drag.width + initial(g.size).width, y: pan.height + drag.height + initial(g.size).height)
-                    .gesture(
-                        SimultaneousGesture(
-                            MagnifyGesture().onChanged { pinch = $0.magnification }.onEnded { v in
-                                zoom = min(8, max(0.5, zoom * v.magnification)); pinch = 1
-                            },
-                            DragGesture(minimumDistance: 4).onChanged { drag = $0.translation }.onEnded { v in
-                                pan.width += v.translation.width; pan.height += v.translation.height; drag = .zero
-                            }
-                        )
-                    )
             }
+            .frame(width: g.size.width, height: g.size.height, alignment: .topLeading)
+            .contentShape(Rectangle())
+            .gesture(
+                SimultaneousGesture(
+                    MagnifyGesture().onChanged { pinch = $0.magnification }.onEnded { v in
+                        zoom = min(9, max(0.6, zoom * v.magnification)); pinch = 1
+                    },
+                    DragGesture(minimumDistance: 4).onChanged { drag = $0.translation }.onEnded { v in
+                        pan.width += v.translation.width; pan.height += v.translation.height; drag = .zero
+                    }
+                )
+            )
             .clipped()
-            .overlay(alignment: .top) { topBar }
-            .overlay(alignment: .bottom) { bottomBar }
+            .overlay(alignment: .top) { topBar.frame(width: g.size.width) }
+            .overlay(alignment: .bottom) { bottomCard.frame(width: g.size.width) }
         }
+        .background(Color(hex: 0xCFE2E2).ignoresSafeArea(edges: .top))
         .toolbar(.hidden, for: .navigationBar)
         .task { await load() }
+        .onAppear {
+            LocationSync.shared.onUpdate = { l in myPoint = l.coordinate }
+            LocationSync.shared.startLive()
+            if let l = LocationSync.shared.recent { myPoint = l.coordinate }
+        }
+        .onDisappear { LocationSync.shared.stopLive(); LocationSync.shared.onUpdate = nil }
         .sheet(item: $sheet, onDismiss: { Task { await load() } }) { s in
             Group {
                 switch s {
-                case .district(let d): DistrictSheet(district: d, stamp: data?.stamps.first { $0.district == d }, places: data?.places.filter { $0.district == d } ?? []) { next in sheet = nil; DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { sheet = next } }
+                case .district(let d): DistrictSheet(district: d, stamp: data?.stamps.first { $0.district == d }, places: data?.places.filter { $0.district == d } ?? []) { next in reopen(next) }
                 case .memory(let x): MemoryDetail(memory: x)
-                case .place(let p): PlaceSheet(place: p) { next in sheet = nil; DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { sheet = next } }
+                case .place(let p): PlaceSheet(place: p) { next in reopen(next) }
                 case .newPlace(let lat, let lng): NewPlaceSheet(lat: lat, lng: lng)
                 case .newMemory(let lat, let lng, let d): AddMemorySheet(lat: lat, lng: lng, district: d)
                 }
@@ -117,31 +134,38 @@ struct MapScreen: View {
         }
     }
 
-    /// İlk açılışta Kadıköy–Beşiktaş çevresi ortada
+    func reopen(_ next: MapSheet) { sheet = nil; DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { sheet = next } }
+
+    /// Açılışta Avrupa ve Anadolu yakası birlikte, Boğaz ortada
     func initial(_ s: CGSize) -> CGSize {
-        let c = Istanbul.pt(lon: 28.98, lat: 41.03)
-        return CGSize(width: s.width / 2 - c.x * scale, height: s.height / 2 - c.y * scale)
+        let c = Istanbul.pt(lon: 29.0, lat: 41.035)
+        return CGSize(width: s.width / 2 - c.x * scale, height: s.height * 0.47 - c.y * scale)
     }
 
     var mapLayer: some View {
         let size = Istanbul.size
         return ZStack(alignment: .topLeading) {
             Canvas { ctx, _ in
-                for s in Istanbul.shapes {
-                    var p = Path()
-                    for r in s.rings {
-                        guard let f = r.first else { continue }
-                        p.move(to: Istanbul.pt(lon: f.x, lat: f.y))
-                        for q in r.dropFirst() { p.addLine(to: Istanbul.pt(lon: q.x, lat: q.y)) }
-                        p.closeSubpath()
-                    }
+                // kıyı gölgesi: tüm kara biraz kaydırılmış koyu tonla
+                var land = Path()
+                for s in Istanbul.shapes { land.addPath(path(s)) }
+                ctx.fill(land.offsetBy(dx: 0, dy: 2.5), with: .color(Color(hex: 0xA9C6C6)))
+                for (i, s) in Istanbul.shapes.enumerated() {
+                    let p = path(s)
                     let on = stamped.contains(s.name)
-                    ctx.fill(p, with: .color(on ? Color(hex: 0xBFD3A8) : Color(hex: 0xF6F1E7)))
-                    ctx.stroke(p, with: .color(on ? Color.leaf : Color(hex: 0xC9B79C)), lineWidth: on ? 1.4 : 0.8)
+                    ctx.fill(p, with: .color(on ? Color(hex: 0xC4D8AE) : Self.tints[i % Self.tints.count]))
+                    ctx.stroke(p, with: .color(.white), lineWidth: 1.6)
+                    if on { ctx.stroke(p, with: .color(Color.leaf.opacity(0.55)), style: StrokeStyle(lineWidth: 0.8, dash: [3, 2])) }
                 }
-                for s in Istanbul.shapes {
-                    let on = stamped.contains(s.name)
-                    let t = Text(s.name).font(.pop(on ? 8 : 7, on ? .bold : .medium)).foregroundColor(on ? Color.darkLeaf : Color(hex: 0x9A8B76))
+                // evden eve kesikli yol
+                if let a = Istanbul.center("Çekmeköy"), let b = Istanbul.center("Avcılar") {
+                    let pa = Istanbul.pt(lon: a.x, lat: a.y), pb = Istanbul.pt(lon: b.x, lat: b.y)
+                    var arc = Path(); arc.move(to: pa)
+                    arc.addQuadCurve(to: pb, control: CGPoint(x: (pa.x + pb.x) / 2, y: min(pa.y, pb.y) - 60))
+                    ctx.stroke(arc, with: .color(Color.burg.opacity(0.55)), style: StrokeStyle(lineWidth: 1.4, lineCap: .round, dash: [4, 4]))
+                }
+                for s in Istanbul.shapes where !stamped.contains(s.name) {
+                    let t = Text(s.name).font(.pop(6.5, .semibold)).foregroundColor(Color(hex: 0xA08F78))
                     ctx.draw(t, at: Istanbul.pt(lon: s.center.x, lat: s.center.y))
                 }
             }
@@ -149,10 +173,29 @@ struct MapScreen: View {
             .contentShape(Rectangle())
             .onTapGesture(coordinateSpace: .local) { p in tapped(p) }
 
+            // pullar: gittiğiniz ilçelerin ortasında yuvarlak damga
+            ForEach(data?.stamps ?? [], id: \.district) { st in
+                if let c = Istanbul.center(st.district) {
+                    StampBadge(district: st.district, day: st.first_day)
+                        .scaleEffect(min(1, 1.3 / scale) * 0.55 * max(1, scale / 2))
+                        .position(Istanbul.pt(lon: c.x, lat: c.y))
+                        .onTapGesture { sheet = .district(st.district) }
+                }
+            }
+            ForEach(Self.homes) { h in
+                if let c = Istanbul.center(h.district) {
+                    VStack(spacing: 1) {
+                        Image(systemName: "house.fill").font(.system(size: 12, weight: .bold)).foregroundStyle(.white)
+                            .frame(width: 24, height: 24).background(Color.of(h.user), in: RoundedRectangle(cornerRadius: 7))
+                        Text(h.user == m.me ? "evim" : "\(m.name(h.user))'nın evi").font(.pop(8, .bold)).foregroundStyle(Color.ink)
+                            .padding(.horizontal, 4).background(.white.opacity(0.85), in: Capsule())
+                    }
+                    .scaleEffect(1 / scale)
+                    .position(Istanbul.pt(lon: c.x, lat: c.y + 0.012))
+                }
+            }
             ForEach(pins) { pin in
-                pin.view(scale: scale)
-                    .position(pin.point)
-                    .onTapGesture { sheet = pin.sheet }
+                pin.view(scale: scale).position(pin.point).onTapGesture { sheet = pin.sheet }
             }
             if let placing {
                 Image(systemName: mode == .memory ? "camera.circle.fill" : "mappin.circle.fill")
@@ -160,6 +203,17 @@ struct MapScreen: View {
             }
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
+    }
+
+    func path(_ s: DistrictShape) -> Path {
+        var p = Path()
+        for r in s.rings {
+            guard let f = r.first else { continue }
+            p.move(to: Istanbul.pt(lon: f.x, lat: f.y))
+            for q in r.dropFirst() { p.addLine(to: Istanbul.pt(lon: q.x, lat: q.y)) }
+            p.closeSubpath()
+        }
+        return p
     }
 
     func tapped(_ p: CGPoint) {
@@ -177,8 +231,8 @@ struct MapScreen: View {
 
     // ---- iğneler
     struct Pin: Identifiable {
-        let id: String; let point: CGPoint; let sheet: MapSheet; let kind: Kind
-        enum Kind { case memory(Memory), place(PlaceSpot), cat(String) }
+        let id: String; let point: CGPoint; let sheet: MapSheet?; let kind: Kind
+        enum Kind { case memory(Memory), place(PlaceSpot), cat(String, String) }
         @ViewBuilder func view(scale: CGFloat) -> some View {
             Group {
                 switch kind {
@@ -196,9 +250,13 @@ struct MapScreen: View {
                         Text(p.name).font(.pop(9, .bold)).foregroundStyle(Color.ink).padding(.horizontal, 5).padding(.vertical, 1)
                             .background(.white.opacity(0.9), in: Capsule()).lineLimit(1)
                     }
-                case .cat(let u):
-                    CatImage(key: "\(u)-steps", height: 40).frame(width: 40, height: 40).background(Circle().fill(.white)).clipShape(Circle())
-                        .overlay(Circle().stroke(Color.of(u), lineWidth: 2.5))
+                case .cat(let u, let label):
+                    VStack(spacing: 2) {
+                        CatImage(key: "\(u)-steps", height: 42).frame(width: 42, height: 42).background(Circle().fill(.white)).clipShape(Circle())
+                            .overlay(Circle().stroke(Color.of(u), lineWidth: 3))
+                        Text(label).font(.pop(9, .bold)).foregroundStyle(.white).padding(.horizontal, 6).padding(.vertical, 1)
+                            .background(Color.of(u), in: Capsule())
+                    }
                 }
             }
             .scaleEffect(1 / scale)
@@ -206,51 +264,59 @@ struct MapScreen: View {
     }
 
     var pins: [Pin] {
-        guard let data else { return [] }
         var out: [Pin] = []
         var perDistrict: [String: Int] = [:]
-        for x in data.memories {
+        for x in data?.memories ?? [] {
             var pt: CGPoint
             if let lat = x.lat, let lng = x.lng { pt = Istanbul.pt(lon: lng, lat: lat) }
             else if let d = x.district, let c = Istanbul.center(d) {
                 let n = perDistrict[d, default: 0]; perDistrict[d] = n + 1
                 pt = Istanbul.pt(lon: c.x, lat: c.y)
-                pt.x += CGFloat((n % 3) - 1) * 16; pt.y += CGFloat(n / 3) * 16 - 18
+                pt.x += CGFloat((n % 3) - 1) * 14 + 18; pt.y += CGFloat(n / 3) * 14 - 16
             } else { continue }
             out.append(Pin(id: "m\(x.id)", point: pt, sheet: .memory(x), kind: .memory(x)))
         }
-        for p in data.places where p.status != "begenmedik" {
+        for p in data?.places ?? [] where p.status != "begenmedik" {
             out.append(Pin(id: "p\(p.id)", point: Istanbul.pt(lon: p.lng, lat: p.lat), sheet: .place(p), kind: .place(p)))
         }
-        if let p = m.summary?.location?.partner, p.known, let lat = p.lat, let lng = p.lng {
-            out.append(Pin(id: "cat", point: Istanbul.pt(lon: lng, lat: lat), sheet: .district(p.district ?? ""), kind: .cat(p.user)))
+        if let p = loc?.partner, p.known, let lat = p.lat, let lng = p.lng {
+            out.append(Pin(id: "partner", point: Istanbul.pt(lon: lng, lat: lat), sheet: nil, kind: .cat(p.user, m.name(p.user))))
+        }
+        if let c = myPoint ?? serverMe {
+            out.append(Pin(id: "me", point: Istanbul.pt(lon: c.longitude, lat: c.latitude), sheet: nil, kind: .cat(m.me, "sen")))
         }
         return out
+    }
+
+    var serverMe: CLLocationCoordinate2D? {
+        guard let w = loc?.me, let la = w.lat, let lo = w.lng else { return nil }
+        return CLLocationCoordinate2D(latitude: la, longitude: lo)
     }
 
     var topBar: some View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Haritamız").font(.pop(20, .heavy))
-                Text("\(stamped.count)/39 ilçe · \(data?.memories.count ?? 0) anı").font(.pop(11, .semibold)).foregroundStyle(Color.mute)
+                Text("\(stamped.count)/39 ilçe · \(data?.memories.count ?? 0) anı · \(data?.places.filter { $0.status == "gidilecek" }.count ?? 0) plan")
+                    .font(.pop(11, .semibold)).foregroundStyle(Color.mute)
             }
-            .padding(.horizontal, 14).padding(.vertical, 6).background(.white, in: RoundedRectangle(cornerRadius: 14))
-            Spacer()
-            Button { go(.pasaport) } label: {
-                Image(systemName: "book.closed.fill").font(.system(size: 15)).foregroundStyle(.white).frame(width: 40, height: 40).background(Color.brown, in: Circle())
+            .padding(.horizontal, 14).padding(.vertical, 7).background(.white, in: RoundedRectangle(cornerRadius: 16))
+            Spacer(minLength: 0)
+            Button { withAnimation(.spring) { zoom = 1.7; pan = .zero } } label: {
+                Image(systemName: "scope").font(.system(size: 15, weight: .bold)).foregroundStyle(Color.ink).frame(width: 42, height: 42).background(.white, in: Circle())
             }
             Menu {
                 Button { mode = .place } label: { Label("Buraya gidelim", systemImage: "mappin.and.ellipse") }
                 Button { mode = .memory } label: { Label("Haritadan yer seçip anı ekle", systemImage: "camera") }
                 Button { sheet = .newMemory(nil, nil, nil) } label: { Label("İlçe seçip anı ekle", systemImage: "photo.on.rectangle") }
             } label: {
-                Image(systemName: "plus").font(.system(size: 17, weight: .bold)).foregroundStyle(.white).frame(width: 40, height: 40).background(Color.burg, in: Circle())
+                Image(systemName: "plus").font(.system(size: 18, weight: .bold)).foregroundStyle(.white).frame(width: 42, height: 42).background(Color.burg, in: Circle())
             }
         }
-        .padding(.horizontal, 16).padding(.top, 8)
+        .padding(.horizontal, 14).padding(.top, 6)
     }
 
-    var bottomBar: some View {
+    var bottomCard: some View {
         VStack(spacing: 8) {
             if let mode {
                 HStack {
@@ -261,26 +327,85 @@ struct MapScreen: View {
                 }
                 .foregroundStyle(.white).padding(.horizontal, 16).frame(height: 46).background(Color.ink, in: Capsule())
             }
-            HStack {
-                if let d = m.summary?.location?.distance, let km = d.km {
-                    Text(d.together == true ? "Birliktesiniz" : "Aranız \(km < 10 ? String(format: "%.1f", km) : String(Int(km))) km").font(.pop(14, .heavy))
-                } else {
-                    Button { LocationSync.shared.start() } label: { Text("Konumumu paylaş").font(.pop(12, .bold)).foregroundStyle(Color.leaf) }
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Image(systemName: "location.fill").font(.system(size: 12)).foregroundStyle(Color.leaf)
+                    Text(locationText).font(.pop(12, .bold)).lineLimit(1)
+                    Spacer()
+                    if LocationSync.shared.denied {
+                        Button("Ayarlar") { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } }.font(.pop(12, .bold))
+                    } else if !LocationSync.shared.authorized {
+                        Button("Paylaş") { LocationSync.shared.start(); LocationSync.shared.startLive() }.font(.pop(12, .bold))
+                    }
                 }
-                Spacer()
-                legend(Color(hex: 0xBFD3A8), "gittik")
-                legend(Color.burg, "gidelim")
-                Button { withAnimation { zoom = 1; pan = .zero } } label: { Image(systemName: "scope").font(.system(size: 14, weight: .bold)).foregroundStyle(Color.ink) }
+                Button { go(.pasaport) } label: {
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text("Pasaport").font(.pop(14, .heavy)).foregroundStyle(Color.ink)
+                            Text("\(stamped.count)/39 pul").font(.pop(10, .semibold)).foregroundStyle(Color.mute)
+                        }
+                        ScrollView(.horizontal) {
+                            HStack(spacing: 6) {
+                                ForEach(data?.stamps ?? [], id: \.district) { st in
+                                    StampBadge(district: st.district, day: st.first_day).scaleEffect(0.62).frame(width: 46, height: 46)
+                                }
+                            }
+                        }
+                        .scrollIndicators(.hidden)
+                        Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)).foregroundStyle(Color.mute)
+                    }
+                }
+                .buttonStyle(.plain)
             }
-            .padding(.horizontal, 14).frame(height: 44).background(.white, in: Capsule())
+            .padding(14).background(Color.paper, in: RoundedRectangle(cornerRadius: 22))
+            .shadow(color: .black.opacity(0.08), radius: 8, y: 2)
         }
-        .padding(.horizontal, 16).padding(.bottom, 8)
-    }
-    func legend(_ c: Color, _ t: String) -> some View {
-        HStack(spacing: 4) { Circle().fill(c).frame(width: 9, height: 9); Text(t).font(.pop(10, .semibold)).foregroundStyle(Color.mute) }
+        .padding(.horizontal, 12).padding(.bottom, 8)
     }
 
-    func load() async { data = (try? await API.shared.mapOverview()) ?? data }
+    var locationText: String {
+        if LocationSync.shared.denied { return "Konum izni kapalı" }
+        var parts: [String] = []
+        if let d = loc?.me?.district { parts.append("Sen \(d)") } else if myPoint != nil, let p = myPoint { parts.append("Sen \(Istanbul.district(at: Istanbul.pt(lon: p.longitude, lat: p.latitude)) ?? "buradasın")") }
+        if let p = loc?.partner, p.known, let d = p.district { parts.append("\(m.name(p.user)) \(d)") }
+        else { parts.append("\(m.name(m.partner)) henüz konum paylaşmadı") }
+        if let km = loc?.distance?.km { parts.append(loc?.distance?.together == true ? "birliktesiniz" : "\(km < 10 ? String(format: "%.1f", km) : String(Int(km))) km") }
+        return parts.joined(separator: " · ")
+    }
+
+    func load() async {
+        async let a = try? API.shared.mapOverview()
+        async let b = try? API.shared.locationNow()
+        let (d, l) = await (a, b)
+        data = d ?? data; loc = l ?? loc
+    }
+}
+
+/// Yuvarlak pasaport damgası
+struct StampBadge: View {
+    let district: String
+    let day: String?
+    var body: some View {
+        ZStack {
+            Circle().fill(Color.paper.opacity(0.92))
+            Circle().strokeBorder(Color.burg, lineWidth: 2.5)
+            Circle().inset(by: 5).strokeBorder(Color.burg, style: StrokeStyle(lineWidth: 1, dash: [2, 2]))
+            VStack(spacing: 0) {
+                Text(district.uppercased(with: Locale(identifier: "tr_TR"))).font(.pop(8, .heavy)).lineLimit(1).minimumScaleFactor(0.5)
+                Image(systemName: "heart.fill").font(.system(size: 8))
+                Text(shortDay(day)).font(.pop(7, .bold))
+            }
+            .foregroundStyle(Color.burg).padding(.horizontal, 8)
+        }
+        .frame(width: 66, height: 66)
+        .rotationEffect(.degrees(Double(district.count * 7 % 17) - 8))
+    }
+    func shortDay(_ d: String?) -> String {
+        guard let d, d.count == 10 else { return "" }
+        let mon = ["", "Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"]
+        let p = d.split(separator: "-"); guard p.count == 3, let mi = Int(p[1]), let di = Int(p[2]) else { return d }
+        return "\(di) \(mon[mi]) \(p[0].suffix(2))"
+    }
 }
 
 // MARK: - İlçe kartı

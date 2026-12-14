@@ -85,10 +85,27 @@ final class LocationSync: NSObject, CLLocationManagerDelegate {
     func locationManagerDidChangeAuthorization(_ m: CLLocationManager) {
         if m.authorizationStatus == .authorizedWhenInUse { m.requestAlwaysAuthorization() }
         resume()
+        if live, authorized { m.startUpdatingLocation() }
     }
 
+    /// Harita ekranı açıkken sürekli konum al (20 sn'de bir sunucuya)
+    private(set) var live = false
+    var onUpdate: ((CLLocation) -> Void)?
+    func startLive() {
+        live = true
+        switch manager.authorizationStatus {
+        case .notDetermined: manager.requestWhenInUseAuthorization()
+        case .authorizedAlways, .authorizedWhenInUse: manager.startUpdatingLocation()
+        default: break
+        }
+    }
+    func stopLive() { live = false; manager.stopUpdatingLocation() }
+    var authorized: Bool { [.authorizedAlways, .authorizedWhenInUse].contains(manager.authorizationStatus) }
+    var denied: Bool { [.denied, .restricted].contains(manager.authorizationStatus) }
+
     func locationManager(_ m: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        guard let l = locations.last, Date().timeIntervalSince(lastSent) > 60 else { return }
+        if let l = locations.last { onUpdate?(l) }
+        guard let l = locations.last, Date().timeIntervalSince(lastSent) > (live ? 20 : 60) else { return }
         lastSent = .now
         Task { try? await API.shared.location(lat: l.coordinate.latitude, lng: l.coordinate.longitude, accuracy: l.horizontalAccuracy) }
     }

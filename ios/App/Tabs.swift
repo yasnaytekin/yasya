@@ -7,6 +7,7 @@ struct FoodView: View {
     @State private var stats: FoodStats?
     @State private var flash: FoodKind?
     @State private var together = false
+    @State private var logs: [FoodLog] = []
 
     var body: some View {
         ScrollView {
@@ -44,6 +45,7 @@ struct FoodView: View {
                 .padding(.top, 12)
 
                 receipt.padding(.top, 22).padding(.horizontal, 6)
+                history.padding(.top, 26)
             }
             .padding(.horizontal, 16).padding(.bottom, 24)
         }
@@ -123,7 +125,56 @@ struct FoodView: View {
         let f2 = DateFormatter(); f2.locale = f.locale; f2.timeZone = cal.timeZone; f2.dateFormat = "d MMMM"
         return "\(f.string(from: start))–\(f2.string(from: end))"
     }
-    func load() async { stats = try? await API.shared.foodStats() }
+    func load() async {
+        async let a = try? API.shared.foodStats()
+        async let b = try? API.shared.foodLogs(days: 7)
+        let (x, y) = await (a, b)
+        stats = x ?? stats; logs = y ?? logs
+    }
+
+    // fişin altı: bu hafta kim ne girdi
+    var history: some View {
+        let days = Dictionary(grouping: logs, by: \.day).sorted { $0.key > $1.key }
+        return VStack(alignment: .leading, spacing: 10) {
+            Text("Bu hafta ne yedik").font(.pop(18, .heavy))
+            if logs.isEmpty { Text("Henüz kayıt yok. Bir tabağa dokun.").font(.pop(12)).foregroundStyle(Color.mute) }
+            ForEach(days, id: \.key) { entry in
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(dayTitle(entry.key)).font(.pop(12, .bold)).foregroundStyle(Color.brown)
+                    ForEach(entry.value) { r in logRow(r) }
+                }
+            }
+        }
+    }
+    func logRow(_ r: FoodLog) -> some View {
+        HStack(spacing: 10) {
+            Text(r.time).font(.pop(12, .bold)).foregroundStyle(Color.mute).frame(width: 42, alignment: .leading)
+            Circle().fill(Color.of(r.user)).frame(width: 8, height: 8)
+            Text(m.name(r.user)).font(.pop(13, .bold))
+            Text(r.kindTitle).font(.pop(13))
+            if let pl = r.place { Text("· \(pl)").font(.pop(12)).foregroundStyle(Color.mute).lineLimit(1) }
+            if r.together {
+                Text("birlikte").font(.pop(10, .bold)).foregroundStyle(Color.leaf).padding(.horizontal, 6).padding(.vertical, 1)
+                    .overlay(Capsule().stroke(Color.leaf, lineWidth: 1))
+            }
+            Spacer(minLength: 0)
+            if r.user == m.me {
+                Button { m.run { try await API.shared.deleteFood(r.id); await load() } } label: {
+                    Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.mute).frame(width: 26, height: 26)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 12).frame(height: 40)
+        .background(.white, in: RoundedRectangle(cornerRadius: 12))
+    }
+    func dayTitle(_ d: String) -> String {
+        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.timeZone = Config.istanbul.timeZone
+        guard let date = f.date(from: d) else { return d }
+        if Config.istanbul.isDateInToday(date) { return "Bugün" }
+        if Config.istanbul.isDateInYesterday(date) { return "Dün" }
+        return date.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(Locale(identifier: "tr_TR")))
+    }
 }
 
 struct DashLine: Shape { func path(in r: CGRect) -> Path { Path { p in p.move(to: CGPoint(x: 0, y: r.midY)); p.addLine(to: CGPoint(x: r.maxX, y: r.midY)) } } }
