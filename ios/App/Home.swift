@@ -24,19 +24,20 @@ struct RootView: View {
                     .toolbar(.hidden, for: .navigationBar)
                     .navigationDestination(for: Route.self) { r in
                         switch r {
-                        case .pet: PetView()
-                        case .ajanda: AjandaView()
-                        case .foto: PhotoDayView()
-                        case .pasaport: PassportView()
-                        case .kulup: ClubView()
-                        case .gardirop: WardrobeView()
-                        case .anilar: MemoriesView()
+                        case .pet: PetView().track("Mısır'ın odası")
+                        case .ajanda: AjandaView().track("Ajanda")
+                        case .foto: PhotoDayView().track("Günün fotoğrafı")
+                        case .pasaport: PassportView().track("Pasaport")
+                        case .kulup: ClubView().track("Film kulübü")
+                        case .gardirop: WardrobeView().track("Gardırop")
+                        case .anilar: MemoriesView().track("Anı kutusu")
                         }
                     }
                 }
                 .tint(.burg)
                 .onOpenURL { url in
                     guard url.scheme == "yasya", let h = url.host else { return }
+                    Tracker.shared.widgetOpened(h)
                     path = NavigationPath()
                     switch h {
                     case "foto": path.append(Route.foto)
@@ -61,11 +62,11 @@ struct RootView: View {
 
     @ViewBuilder var content: some View {
         switch tab {
-        case .ana: HomeView(go: { path.append($0) })
-        case .harita: MapScreen(go: { path.append($0) })
-        case .yemek: FoodView()
-        case .adim: StepsView()
-        case .film: FilmView(go: { path.append($0) })
+        case .ana: HomeView(go: { path.append($0) }).track("Ana sayfa")
+        case .harita: MapScreen(go: { path.append($0) }).track("Harita")
+        case .yemek: FoodView().track("Yemek")
+        case .adim: StepsView().track("Adım")
+        case .film: FilmView(go: { path.append($0) }).track("Filmler")
         }
     }
 }
@@ -177,7 +178,7 @@ struct HomeView: View {
             let rot: [Double] = [-2, 1.5, -1, 1.5, -1.5, 2]
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 8) {
                 ForEach(Array(PokeKind.allCases.enumerated()), id: \.offset) { i, k in
-                    Button { m.run { try await API.shared.poke(k) } } label: {
+                    Button { Sound.pop(); Tracker.shared.tap("dürt.\(k.rawValue)"); m.run { try await API.shared.poke(k) } } label: {
                         Text(k.title).font(.pop(14, .bold)).frame(maxWidth: .infinity).frame(height: 46)
                             .foregroundStyle(k == .durt ? .white : Color.ink)
                             .background(k == .durt ? Color.leaf : .white, in: Capsule())
@@ -200,7 +201,7 @@ struct HomeView: View {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
                 ForEach(StatusKind.allCases) { k in
                     let on = m.summary?.status?.me?.kind == k.rawValue && m.summary?.status?.me?.fresh == true
-                    Button { if k == .diger { otherOpen = true } else { m.sendStatus(k) } } label: {
+                    Button { Tracker.shared.tap("haber.\(k.rawValue)"); if k == .diger { otherOpen = true } else { Sound.tap(); m.sendStatus(k) } } label: {
                         VStack(spacing: 2) {
                             Image(systemName: k.outline).font(.system(size: 17, weight: .regular))
                             Text(k == .diger ? "Diğer…" : k.title).font(.pop(10.5, .semibold)).multilineTextAlignment(.center)

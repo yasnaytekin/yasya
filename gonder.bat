@@ -32,6 +32,10 @@ if exist "ios\ci\ios.yml" (
   if not exist ".github\workflows" mkdir ".github\workflows"
   copy /y "ios\ci\ios.yml" ".github\workflows\ios.yml" >nul
 )
+if exist "android\ci\android.yml" (
+  if not exist ".github\workflows" mkdir ".github\workflows"
+  copy /y "android\ci\android.yml" ".github\workflows\android.yml" >nul
+)
 
 rem Commit mesajı
 set "MSG=%~1"

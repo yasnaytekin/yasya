@@ -34,7 +34,7 @@ add('POST', '/devices', ({ user, body }) => {
 add('DELETE', '/devices/:token', ({ user, params }) => { run('DELETE FROM devices WHERE token = ? AND user = ?', params.token, user); return { ok: true }; });
 
 // ---- uygulama açıldıkça/ön plana geldikçe (uyku durumunu doğru hesaplamak için)
-add('POST', '/activity', ({ user }) => { logEvent(user, 'activity', null); return { ok: true }; });
+// (eski POST /activity buradaydı; artık routes/activity.js hem son görülmeyi hem etkinlikleri kaydediyor)
 
 // ---- sessiz saatler
 add('PUT', '/me/quiet', ({ user, body }) => {

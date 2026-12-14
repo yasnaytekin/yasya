@@ -17,8 +17,8 @@ struct YasyaApp: App {
                 .tint(.burg)
         }
         .onChange(of: phase) { _, p in
-            if p == .active { Task { await model.wake() } }
-            if p == .background { AppDelegate.scheduleRefresh() }
+            if p == .active { Tracker.shared.sessionBegan(); Task { await model.wake() } }
+            if p == .background { Tracker.shared.sessionEnded(); AppDelegate.scheduleRefresh() }
         }
     }
 }
@@ -40,7 +40,7 @@ final class AppModel: ObservableObject {
 
     func wake() async {
         guard paired else { return }
-        await API.shared.activity()
+        Tracker.shared.flush()
         await HealthSync.shared.sync()
         LocationSync.shared.resume()
         await refresh()
@@ -64,6 +64,7 @@ final class AppModel: ObservableObject {
 
     /// Bir eylemi yap, sonra her şeyi tazele
     func run(_ work: @escaping () async throws -> Void) {
+        Sound.tap()
         Task {
             busy = true; defer { busy = false }
             do { try await work(); UIImpactFeedbackGenerator(style: .medium).impactOccurred() }

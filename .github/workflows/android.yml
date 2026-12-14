@@ -1,0 +1,71 @@
+name: Android APK
+
+on:
+  push:
+    branches: [main]
+    paths: ["android/**", ".github/workflows/android.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Poppins fontunu indir
+        run: |
+          mkdir -p app/src/main/res/font
+          for w in Regular Medium SemiBold Bold ExtraBold; do
+            lower=$(echo "$w" | tr '[:upper:]' '[:lower:]')
+            curl -fsSL -o "app/src/main/res/font/poppins_${lower}.ttf" "https://raw.githubusercontent.com/google/fonts/main/ofl/poppins/Poppins-$w.ttf"
+          done
+
+      - name: Firebase ve imza dosyaları
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json; echo "Firebase var"; else echo "::warning::GOOGLE_SERVICES_JSON yok, bildirimsiz derleniyor"; fi
+          if [ -n "$KEYSTORE_B64" ]; then printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/yasya.jks"; echo "YASYA_KEYSTORE=$RUNNER_TEMP/yasya.jks" >> "$GITHUB_ENV"; else echo "::warning::ANDROID_KEYSTORE_B64 yok, debug imzası kullanılıyor (güncellemeler üstüne kurulamayabilir)"; fi
+
+      - name: APK derle
+        env:
+          YASYA_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: gradle assembleRelease --no-daemon --stacktrace
+
+      - name: APK'yı adlandır
+        run: cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/Yasya.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Yasya-apk
+          path: Yasya.apk
+
+      - name: İndirme bağlantısına koy (android-latest)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-latest
+          name: Yasya Android
+          body: "Son Android sürümü (derleme ${{ github.run_number }}). Telefonda Yasya.apk'ya dokunup kur."
+          files: Yasya.apk
+          make_latest: true
+          prerelease: false

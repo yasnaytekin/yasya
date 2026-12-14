@@ -160,6 +160,20 @@ async function call(tok, method, p, body) {
   r = await call(a, 'GET', '/map/overview');
   ok(r.status === 200 && r.body.memories.length >= 1 && Array.isArray(r.body.places) && r.body.stamps.length >= 3, 'harita özeti', r.body);
   ok((await call(a, 'DELETE', `/memories/${memId}`)).status === 200, 'anı silindi');
+  console.log('Etkinlik kaydı');
+  r = await call(y, 'POST', '/activity', { platform: 'ios', events: [{ kind: 'screen', name: 'Ana sayfa', ms: 42000 }, { kind: 'session', ms: 90000 }, { kind: 'tap', name: 'poke.op' }, { kind: 'bogus' }] });
+  ok(r.status === 200 && r.body.saved === 3, 'etkinlikler kaydedildi', r.body);
+  r = await call(a, 'GET', '/activity/summary?days=7');
+  ok(r.status === 200 && r.body.users.yasin.screens[0].name === 'Ana sayfa' && r.body.users.yasin.notifications.sent >= 0, 'etkinlik özeti', r.body);
+  console.log('Birlikte yemek kuralı');
+  await call(a, 'POST', '/location', { lat: 40.979, lng: 28.721 });   // Asya Avcılar
+  await call(y, 'POST', '/location', { lat: 41.035, lng: 29.178 });   // Yasin Çekmeköy
+  const t0 = (await call(a, 'GET', '/food/stats?days=7')).body.togetherMeals;
+  await call(a, 'POST', '/food', { kind: 'ev' }); await call(y, 'POST', '/food', { kind: 'ev' });
+  ok((await call(a, 'GET', '/food/stats?days=7')).body.togetherMeals === t0, 'farklı yerlerde aynı saatte yemek birlikte sayılmadı');
+  await call(y, 'POST', '/location', { lat: 40.9792, lng: 28.7212 });  // Yasin Asya'nın yanına geldi
+  await call(a, 'POST', '/food', { kind: 'tatli' }); await call(y, 'POST', '/food', { kind: 'tatli' });
+  ok((await call(a, 'GET', '/food/stats?days=7')).body.togetherMeals === t0 + 1, 'aynı yerde yenen birlikte sayıldı');
   console.log(`\n${pass} başarılı, ${failN} başarısız`);
   server.close(); fs.rmSync(tmp, { force: true }); for (const s of ['-wal', '-shm']) fs.rmSync(tmp + s, { force: true });
   process.exit(failN ? 1 : 0);

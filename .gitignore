@@ -12,3 +12,9 @@ server/secrets/
 node_modules/
 sunucuya-yukle/
 android-config/
+android/app/google-services.json
+android/**/build/
+android/.gradle/
+android/app/src/main/res/font/
+*.jks
+*.jks.b64

@@ -18,8 +18,11 @@ add('POST', '/food', async ({ user, body }) => {
   if (!FOOD_KINDS[kind]) fail(400, 'Geçersiz yemek türü');
   const amount = body.amount == null || body.amount === '' ? null : num(body.amount, 0, 100000, 'Tutar');
   const at = iso();
-  const r = run('INSERT INTO food_logs (user, kind, place, amount, note, day, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-    user, kind, str(body.place, 80), amount, str(body.note, 200), dayOf(), at);
+  // yerken neredeydin: son 30 dakikadaki konum (birlikte mi yediniz kararı için)
+  const here = q1('SELECT lat, lng, updated_at FROM locations WHERE user = ?', user);
+  const fresh = here?.lat != null && minsSince(here.updated_at) <= 30;
+  const r = run('INSERT INTO food_logs (user, kind, place, amount, note, day, created_at, lat, lng) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    user, kind, str(body.place, 80), amount, str(body.note, 200), dayOf(), at, fresh ? here.lat : null, fresh ? here.lng : null);
   pet.apply('food_log', user);
   // "Birlikte yedik": diğerine de aynı anda kayıt düşer, böylece birlikte yenen öğün sayılır
   if (body.together) {
@@ -47,6 +50,22 @@ add('GET', '/food', ({ query }) => {
   return q('SELECT id, user, kind, place, amount, note, day, created_at FROM food_logs WHERE day > ? ORDER BY id DESC', daysAgo(days));
 });
 
+// Birlikte yenen öğün: "Birlikte yiyoruz" ile girilenler ya da yarım saat içinde girilip
+// o anki konumları 300 metreden yakın olanlar. Aynı saatte farklı yerlerde yemek sayılmaz.
+function togetherMeals(since) {
+  const a = q(`SELECT * FROM food_logs WHERE user = 'asya' AND day > ?`, since);
+  const y = q(`SELECT * FROM food_logs WHERE user = 'yasin' AND day > ?`, since);
+  const used = new Set(); let n = 0;
+  for (const f of a) {
+    const t = Date.parse(f.created_at);
+    const m = y.find(g => !used.has(g.id) && g.day === f.day && Math.abs(Date.parse(g.created_at) - t) < 30 * 60000 && (
+      (f.note === 'birlikte' || g.note === 'birlikte') && Math.abs(Date.parse(g.created_at) - t) < 5000 ||
+      (f.lat != null && g.lat != null && haversineKm(f, g) < 0.3)));
+    if (m) { used.add(m.id); n++; }
+  }
+  return n;
+}
+
 add('GET', '/food/stats', ({ query }) => {
   const days = Math.min(365, +query.days || 7), since = daysAgo(days);
   const per = {};
@@ -72,8 +91,7 @@ add('GET', '/food/stats', ({ query }) => {
   }
   const [a, y] = [per.asya.score, per.yasin.score];
   const obur = a === y ? null : a > y ? 'asya' : 'yasin';
-  const together = q1(`SELECT COUNT(*) n FROM food_logs f1 JOIN food_logs f2 ON f1.day = f2.day AND f1.user = 'asya' AND f2.user = 'yasin'
-                       AND ABS(strftime('%s', f1.created_at) - strftime('%s', f2.created_at)) < 1800 WHERE f1.day > ?`, since).n;
+  const together = togetherMeals(since);
   return { days, per, obur, oburText: obur ? `${NAME[obur]}'nın kedisi daha tombul 🐷` : 'Berabere', togetherMeals: together, series };
 });
 
@@ -172,7 +190,7 @@ add('POST', '/location', async ({ user, body }) => {
        ON CONFLICT(user) DO UPDATE SET lat=excluded.lat, lng=excluded.lng, accuracy=excluded.accuracy, district=excluded.district, updated_at=excluded.updated_at`,
     user, lat, lng, acc, district, iso());
   run('INSERT INTO location_history (user, lat, lng, at) VALUES (?, ?, ?, ?)', user, lat, lng, iso());
-  if (Math.random() < 0.02) run('DELETE FROM location_history WHERE at < ?', new Date(Date.now() - 30 * 86400000).toISOString());
+  if (Math.random() < 0.01) run('DELETE FROM location_history WHERE at < ?', new Date(Date.now() - 400 * 86400000).toISOString());
   const visit = await detectVisit();
   const partner = partnerOf(user);
   const moved = !prev?.lat || haversineKm(prev, { lat, lng }) > 0.5;

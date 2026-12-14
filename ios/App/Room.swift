@@ -160,6 +160,7 @@ struct WardrobeView: View {
     @State private var tab = "hat"
     @State private var svg = ""
     @State private var saving = false
+    @State private var sounds = Sound.enabled
 
     let tabs: [(String, String)] = [("fur", "Kürk"), ("eyes", "Göz"), ("outfit", "Kıyafet"), ("hat", "Şapka"), ("neck", "Aksesuar"), ("face", "Gözlük")]
 
@@ -216,6 +217,13 @@ struct WardrobeView: View {
                     }
                 }
                 Text("Seçtiğin her şey widget'lara ve \(m.name(m.partner))'nın ekranına da yansır.").font(.pop(11)).foregroundStyle(Color.mute)
+                Toggle(isOn: Binding(get: { sounds }, set: { sounds = $0; Sound.enabled = $0; if $0 { Sound.chime() } })) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("Uygulama sesleri").font(.pop(14, .bold))
+                        Text("Dokunma tıkı ve dürtme sesi").font(.pop(11)).foregroundStyle(Color.mute)
+                    }
+                }
+                .tint(.leaf).padding(14).background(.white, in: RoundedRectangle(cornerRadius: 16))
             }
             .padding(.horizontal, 16).padding(.bottom, 30)
         }

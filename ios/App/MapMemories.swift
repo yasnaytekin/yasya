@@ -79,9 +79,6 @@ struct MapScreen: View {
         }
     }
 
-    // ikinizin evleri (ilçe merkezleri)
-    struct Home: Identifiable { let user: String; let district: String; var id: String { user } }
-    static let homes = [Home(user: "yasin", district: "Çekmeköy"), Home(user: "asya", district: "Avcılar")]
     static let tints: [Color] = [Color(hex: 0xF7F1E4), Color(hex: 0xF2E9D8), Color(hex: 0xF5EDE2), Color(hex: 0xEFE6D3)]
 
     var scale: CGFloat { zoom * pinch }
@@ -157,13 +154,6 @@ struct MapScreen: View {
                     ctx.stroke(p, with: .color(.white), lineWidth: 1.6)
                     if on { ctx.stroke(p, with: .color(Color.leaf.opacity(0.55)), style: StrokeStyle(lineWidth: 0.8, dash: [3, 2])) }
                 }
-                // evden eve kesikli yol
-                if let a = Istanbul.center("Çekmeköy"), let b = Istanbul.center("Avcılar") {
-                    let pa = Istanbul.pt(lon: a.x, lat: a.y), pb = Istanbul.pt(lon: b.x, lat: b.y)
-                    var arc = Path(); arc.move(to: pa)
-                    arc.addQuadCurve(to: pb, control: CGPoint(x: (pa.x + pb.x) / 2, y: min(pa.y, pb.y) - 60))
-                    ctx.stroke(arc, with: .color(Color.burg.opacity(0.55)), style: StrokeStyle(lineWidth: 1.4, lineCap: .round, dash: [4, 4]))
-                }
                 for s in Istanbul.shapes where !stamped.contains(s.name) {
                     let t = Text(s.name).font(.pop(6.5, .semibold)).foregroundColor(Color(hex: 0xA08F78))
                     ctx.draw(t, at: Istanbul.pt(lon: s.center.x, lat: s.center.y))
@@ -180,18 +170,6 @@ struct MapScreen: View {
                         .scaleEffect(min(1, 1.3 / scale) * 0.55 * max(1, scale / 2))
                         .position(Istanbul.pt(lon: c.x, lat: c.y))
                         .onTapGesture { sheet = .district(st.district) }
-                }
-            }
-            ForEach(Self.homes) { h in
-                if let c = Istanbul.center(h.district) {
-                    VStack(spacing: 1) {
-                        Image(systemName: "house.fill").font(.system(size: 12, weight: .bold)).foregroundStyle(.white)
-                            .frame(width: 24, height: 24).background(Color.of(h.user), in: RoundedRectangle(cornerRadius: 7))
-                        Text(h.user == m.me ? "evim" : "\(m.name(h.user))'nın evi").font(.pop(8, .bold)).foregroundStyle(Color.ink)
-                            .padding(.horizontal, 4).background(.white.opacity(0.85), in: Capsule())
-                    }
-                    .scaleEffect(1 / scale)
-                    .position(Istanbul.pt(lon: c.x, lat: c.y + 0.012))
                 }
             }
             ForEach(pins) { pin in

@@ -42,10 +42,12 @@ function db() {
   fs.mkdirSync(path.dirname(config.dbPath), { recursive: true });
   _db = new DatabaseSync(config.dbPath);
   _db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 4000; PRAGMA foreign_keys = OFF;');
-  for (const f of ['letterboxd.sql', 'widgets.sql', 'cats.sql', 'app.sql', 'together.sql', 'room.sql', 'memories.sql']) {
+  for (const f of ['letterboxd.sql', 'widgets.sql', 'cats.sql', 'app.sql', 'together.sql', 'room.sql', 'memories.sql', 'activity.sql']) {
     const p = path.join(ROOT, 'db', f);
     if (fs.existsSync(p)) _db.exec(fs.readFileSync(p, 'utf8'));
   }
+  // sonradan eklenen sütunlar (varsa hata verir, yok sayılır)
+  for (const sql of ['ALTER TABLE food_logs ADD COLUMN lat REAL', 'ALTER TABLE food_logs ADD COLUMN lng REAL']) { try { _db.exec(sql); } catch {} }
   return _db;
 }
 const q = (sql, ...a) => db().prepare(sql).all(...a).map(r => ({ ...r }));

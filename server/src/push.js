@@ -106,7 +106,7 @@ async function notify(user, { title, body, data = {}, sound = true, category, re
   for (const d of devices) {
     if (d.kind === 'apns' && title) {
       if (!apnsOk) { results.push({ kind: d.kind, dryRun: true }); continue; }
-      const payload = { aps: { alert: { title, body }, 'content-available': refresh ? 1 : undefined, sound: sound ? 'default' : undefined, category, 'thread-id': 'yasya', 'interruption-level': sound ? 'active' : 'passive' }, ...data };
+      const payload = { aps: { alert: { title, body }, 'content-available': refresh ? 1 : undefined, sound: sound ? 'yasya.wav' : undefined, category, 'thread-id': 'yasya', 'interruption-level': sound ? 'active' : 'passive' }, ...data };
       const r = await apnsSend(d, payload); dropIfDead(d, r); results.push({ kind: d.kind, ...r });
     } else if (d.kind === 'apns' && refresh) {
       // sessiz arka plan itmesi: iOS uygulaması uyanır, widget zaman çizelgelerini yeniler
