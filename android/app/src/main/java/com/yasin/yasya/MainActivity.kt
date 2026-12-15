@@ -77,7 +77,7 @@ enum class Tab(val title: String, val icon: ImageVector) {
     Ana("Ana sayfa", Icons.Filled.Home), Harita("Harita", Icons.Filled.Place), Yemek("Yemek", Icons.Filled.Restaurant),
     Adim("Adım", Icons.Filled.DirectionsWalk), Film("Filmler", Icons.Filled.Movie)
 }
-enum class Route(val title: String) { Pet("Yavrunun odası"), Ajanda("Ajanda"), Foto("Günün fotoğrafı"), Anilar("Anı kutusu"), Pasaport("Pasaport"), Kulup("Film kulübü") }
+enum class Route(val title: String) { Pet("Yavrunun odası"), Ajanda("Ajanda"), Foto("Günün fotoğrafı"), Anilar("Anı kutusu"), Pasaport("Pasaport"), Kulup("Film kulübü"), Gardrop("Gardırop") }
 
 class MainActivity : ComponentActivity() {
     private val askPerms = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
@@ -116,6 +116,7 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= 33) perms += Manifest.permission.POST_NOTIFICATIONS
         askPerms.launch(perms.toTypedArray())
         PushService.register()
+        StepSync.schedule(this)
     }
 }
 
@@ -149,6 +150,7 @@ fun Root(deepLink: String?, consumed: () -> Unit) {
                         when (top) {
                             Route.Pet -> PetScreen(); Route.Ajanda -> AgendaScreen(); Route.Foto -> PhotoScreen()
                             Route.Anilar -> MemoriesScreen(); Route.Pasaport -> PassportScreen(); Route.Kulup -> ClubScreen()
+                            Route.Gardrop -> WardrobeScreen()
                         }
                     }
                 }

@@ -82,7 +82,11 @@ struct API {
             r.setValue("application/json", forHTTPHeaderField: "Content-Type")
             r.httpBody = try JSONSerialization.data(withJSONObject: body)
         }
-        let (data, resp) = try await session.data(for: r)
+        let result: (Data, URLResponse)
+        do { result = try await session.data(for: r) }
+        catch let e as URLError where e.code == .cancelled { throw CancellationError() }   // iptal hata değil
+        catch let e as URLError { throw APIError(status: 0, message: "Bağlantı sorunu (\(path)): \(e.localizedDescription)") }
+        let (data, resp) = result
         let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else {
             let msg = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String
@@ -109,9 +113,11 @@ struct API {
     }
 
     func feedPet(_ action: String = "feed") async throws { try await raw("POST", "/pet/\(action)") }
-    func logFood(_ kind: FoodKind, place: String? = nil, together: Bool = false) async throws {
+    func logFood(_ kind: FoodKind, place: String? = nil, together: Bool = false, item: String? = nil, amount: Double? = nil) async throws {
         var b: [String: Any] = ["kind": kind.rawValue]
         if let place, !place.isEmpty { b["place"] = place }
+        if let item, !item.isEmpty { b["item"] = item }
+        if let amount, amount > 0 { b["amount"] = amount }
         if together { b["together"] = true }
         try await raw("POST", "/food", body: b)
     }

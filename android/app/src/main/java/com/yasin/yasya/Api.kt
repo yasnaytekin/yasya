@@ -74,7 +74,9 @@ object Api {
     suspend fun status(kind: String, text: String?, lat: Double?, lng: Double?) = post("/status", JSONObject().put("kind", kind).apply {
         if (text != null) put("text", text); if (lat != null && lng != null) { put("lat", lat); put("lng", lng) }
     })
-    suspend fun food(kind: String, together: Boolean) = post("/food", JSONObject().put("kind", kind).put("together", together))
+    suspend fun food(kind: String, together: Boolean, item: String = "", amount: Double? = null, place: String = "") = post("/food", JSONObject().put("kind", kind).put("together", together).apply {
+        if (item.isNotBlank()) put("item", item); if (amount != null && amount > 0) put("amount", amount); if (place.isNotBlank()) put("place", place)
+    })
     suspend fun pet(action: String) = post("/pet/$action")
     suspend fun steps(n: Int) = post("/steps", JSONObject().put("steps", n).put("source", "android"))
     suspend fun location(lat: Double, lng: Double, acc: Float) = post("/location", JSONObject().put("lat", lat).put("lng", lng).put("accuracy", acc.toDouble()))

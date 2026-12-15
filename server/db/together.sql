@@ -58,3 +58,15 @@ CREATE TABLE IF NOT EXISTS statuses (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_statuses_user ON statuses(user, id);
+
+-- Anlık fotoğraflar: günün ilk fotoğrafından sonra atılanlar (sınırsız)
+CREATE TABLE IF NOT EXISTS photo_moments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user TEXT NOT NULL,
+  day TEXT NOT NULL,
+  file TEXT NOT NULL,
+  caption TEXT,
+  width INTEGER, height INTEGER,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_moments_day ON photo_moments(day, user);

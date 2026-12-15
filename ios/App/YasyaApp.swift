@@ -28,7 +28,13 @@ struct YasyaApp: App {
 final class AppModel: ObservableObject {
     @Published var paired = Store.isPaired
     @Published var summary: Summary? = Store.lastSummary
-    @Published var error: String?
+    /// Gösterilecek hata. İptal edilen istekler (ekran değişince ya da uygulama arka plana geçince) hata sayılmaz.
+    @Published var error: String? {
+        didSet {
+            guard let e = error?.lowercased() else { return }
+            if e == "cancelled" || e.contains("iptal edildi") || e.contains("cancellationerror") || e.contains("cancelled") { error = nil }
+        }
+    }
     /// Kısa "gönderildi" şeridi
     @Published var notice: String?
     @Published var busy = false
@@ -61,6 +67,7 @@ final class AppModel: ObservableObject {
                 await withTaskGroup(of: Void.self) { g in for u in urls.compactMap({ $0 }) { g.addTask { _ = await Store.cachedImageData(u) } } }
             }
             Widgets.reload()
+        } catch is CancellationError {
         } catch { self.error = error.localizedDescription }
     }
 

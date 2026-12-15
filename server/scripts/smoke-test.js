@@ -174,6 +174,18 @@ async function call(tok, method, p, body) {
   await call(y, 'POST', '/location', { lat: 40.9792, lng: 28.7212 });  // Yasin Asya'nın yanına geldi
   await call(a, 'POST', '/food', { kind: 'tatli' }); await call(y, 'POST', '/food', { kind: 'tatli' });
   ok((await call(a, 'GET', '/food/stats?days=7')).body.togetherMeals === t0 + 1, 'aynı yerde yenen birlikte sayıldı');
+  console.log('Çoklu fotoğraf ve yemek adı');
+  const jpg2 = Buffer.concat([Buffer.from([0xFF, 0xD8, 0xFF, 0xE0]), Buffer.alloc(3000, 9)]).toString('base64');
+  const d0 = (await call(y, 'GET', '/photos/today')).body.count || 0;
+  await call(y, 'POST', '/photos', { image: jpg2 }); await call(y, 'POST', '/photos', { image: jpg2, caption: 'ikinci' });
+  r = await call(y, 'GET', '/photos/today');
+  ok(r.body.all.length >= d0 + 2 && r.body.all.some(p => p.kind === 'moment' && p.caption === 'ikinci'), 'aynı gün birden fazla fotoğraf', r.body);
+  const mom = r.body.all.find(p => p.kind === 'moment');
+  ok((await call(y, 'GET', mom.url)).status === 200, 'anlık fotoğraf açılıyor');
+  ok((await call(y, 'DELETE', `/photos/m/${mom.id}`)).status === 200, 'anlık fotoğraf silindi');
+  r = await call(a, 'POST', '/food', { kind: 'disarida', item: 'Lahmacun', amount: 180 });
+  ok(r.status === 200, 'yemek adı ve fiyat');
+  ok((await call(a, 'GET', '/food?days=1')).body.some(f => f.item === 'Lahmacun' && f.amount === 180), 'yemek listesinde ad ve fiyat var');
   console.log(`\n${pass} başarılı, ${failN} başarısız`);
   server.close(); fs.rmSync(tmp, { force: true }); for (const s of ['-wal', '-shm']) fs.rmSync(tmp + s, { force: true });
   process.exit(failN ? 1 : 0);

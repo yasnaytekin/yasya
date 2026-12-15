@@ -95,34 +95,62 @@ object LocationSync : LocationListener {
 // ---------------------------------------------------------------- FOTOĞRAF YÜKLEME
 
 /** Uzun kenar 1600 px, %82 JPEG, base64 */
-suspend fun jpegBase64(c: Context, uri: Uri): Triple<String, Int, Int>? = withContext(Dispatchers.IO) {
-    runCatching {
-        val src = c.contentResolver.openInputStream(uri)!!.use { BitmapFactory.decodeStream(it) }
-        val s = min(1f, 1600f / max(src.width, src.height))
-        val bmp = if (s < 1f) Bitmap.createScaledBitmap(src, (src.width * s).toInt(), (src.height * s).toInt(), true) else src
-        val out = ByteArrayOutputStream(); bmp.compress(Bitmap.CompressFormat.JPEG, 82, out)
-        Triple(Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP), bmp.width, bmp.height)
-    }.getOrNull()
-}
+suspend fun jpegBase64(c: Context, uri: Uri): Triple<String, Int, Int>? = loadBitmap(c, uri)?.toJpegBase64()
 
 @Composable fun PhotoScreen() {
     var today by remember { mutableStateOf<JSONObject?>(null) }
     var caption by remember { mutableStateOf("") }
+    var camera by remember { mutableStateOf(false) }
+    var sending by remember { mutableStateOf(false) }
+    var viewing by remember { mutableStateOf<JSONObject?>(null) }
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     suspend fun load() { runCatching { today = Api.obj("/photos/today") } }
     LaunchedEffect(Unit) { load() }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) scope.launch {
-            val j = jpegBase64(ctx, uri) ?: return@launch
+    fun send(j: Triple<String, Int, Int>) {
+        sending = true
+        scope.launch {
+            val first = today?.o(Model.me) == null
             runCatching { Api.post("/photos", JSONObject().put("image", j.first).put("width", j.second).put("height", j.third).put("caption", caption)) }
+                .onSuccess { Model.notice = if (first) "Günün fotoğrafı gönderildi" else "Yeni an paylaşıldı"; Sounds.chime() }
                 .onFailure { Model.error = it.message }
-            caption = ""; load(); Model.refresh()
+            caption = ""; sending = false; load(); Model.refresh()
+        }
+    }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) scope.launch { jpegBase64(ctx, uri)?.let { send(it) } }
+    }
+    if (camera) {
+        androidx.compose.ui.window.Dialog(onDismissRequest = { camera = false },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+            YasyaCamera(onClose = { camera = false }) { bmp -> camera = false; scope.launch { send(bmp.toJpegBase64()) } }
+        }
+    }
+    viewing?.let { p ->
+        androidx.compose.ui.window.Dialog(onDismissRequest = { viewing = null }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+            Box(Modifier.fillMaxSize().background(Color.Black)) {
+                AsyncImage(Api.image(p.str("url")), null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    CircleButton(Icons.Filled.Close, bg = Color.White.copy(alpha = 0.15f), fg = Color.White) { viewing = null }
+                    Spacer(Modifier.weight(1f))
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) { T(nameOf(p.str("user")), 14, FontWeight.ExtraBold, Color.White); T(timeOf(p.optString("at")), 11, color = Color.White) }
+                    Spacer(Modifier.weight(1f))
+                    if (p.str("user") == Model.me) CircleButton(Icons.Filled.Delete, bg = Color.White.copy(alpha = 0.15f), fg = Color.White) {
+                        val path = if (p.str("kind") == "moment") "/photos/m/${p.optInt("id")}" else "/photos/${today?.str("day")}"
+                        viewing = null
+                        Model.run(done = "Fotoğraf silindi") { Api.raw("DELETE", path); load() }
+                    } else Spacer(Modifier.size(40.dp))
+                }
+                p.str("caption")?.takeIf { it.isNotBlank() }?.let {
+                    T(it, 15, FontWeight.SemiBold, Color.White, Modifier.align(Alignment.BottomCenter).padding(bottom = 40.dp)
+                        .clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 16.dp, vertical = 10.dp))
+                }
+            }
         }
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         T("Günün fotoğrafı", 28, FontWeight.ExtraBold)
-        T("İkiniz de atınca ikisi yan yana açılır.", 13, color = C.mute)
+        T("İkiniz de atınca ikisi yan yana açılır. Sonra gün boyu istediğiniz kadar an paylaşın.", 13, color = C.mute)
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(C.kraft).padding(vertical = 18.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
             listOf(Model.me to -4f, Model.partner to 3f).forEach { (u, r) ->
                 val shot = today?.o(u)
@@ -138,10 +166,35 @@ suspend fun jpegBase64(c: Context, uri: Uri): Triple<String, Int, Int>? = withCo
                 }
             }
         }
-        OutlinedTextField(caption, { caption = it.take(120) }, label = { T("Not (isteğe bağlı)", 12) }, modifier = Modifier.fillMaxWidth())
-        Pill(if (today?.o(Model.me) == null) "Fotoğraf seç" else "Fotoğrafımı değiştir", icon = Icons.Filled.Photo, modifier = Modifier.fillMaxWidth()) {
-            pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        // bugünün bütün anları
+        val all = today?.a("all")?.objs().orEmpty()
+        if (all.size > 2 || all.any { it.str("kind") == "moment" }) {
+            T("Bugünün anları · ${all.size}", 13, FontWeight.ExtraBold, C.brown)
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                all.forEach { p ->
+                    val locked = p.optBoolean("locked")
+                    Column(Modifier.width(92.dp).background(Color.White).padding(5.dp).tap("foto.an") { if (!locked) viewing = p }) {
+                        Box(Modifier.fillMaxWidth().height(100.dp).background(C.kraft), contentAlignment = Alignment.Center) {
+                            if (!locked) AsyncImage(Api.image(p.str("url")), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                            else Icon(Icons.Filled.Lock, null, tint = C.mute)
+                        }
+                        Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(6.dp).clip(CircleShape).background(C.of(p.optString("user")))); Spacer(Modifier.width(4.dp))
+                            T(timeOf(p.optString("at")), 10, FontWeight.Bold, C.mute)
+                        }
+                    }
+                }
+            }
         }
+        OutlinedTextField(caption, { caption = it.take(120) }, label = { T("Not (isteğe bağlı)", 12) }, modifier = Modifier.fillMaxWidth())
+        val first = today?.o(Model.me) == null
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Pill(if (sending) "Gönderiliyor…" else if (first) "Fotoğraf çek" else "Yeni an çek", icon = Icons.Filled.PhotoCamera, modifier = Modifier.weight(1f)) { if (!sending) camera = true }
+            Pill("Galeri", bg = C.kraft, fg = C.ink, icon = Icons.Filled.Photo, modifier = Modifier.width(120.dp)) {
+                if (!sending) pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            }
+        }
+        Spacer(Modifier.height(20.dp))
     }
 }
 

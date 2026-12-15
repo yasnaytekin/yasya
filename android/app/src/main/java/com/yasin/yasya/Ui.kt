@@ -47,8 +47,9 @@ val Poppins = FontFamily(
 )
 fun pop(size: TextUnit, w: FontWeight = FontWeight.Normal, color: Color = C.ink) = TextStyle(fontFamily = Poppins, fontSize = size, fontWeight = w, color = color)
 
-@Composable fun T(text: String, size: Int = 14, w: FontWeight = FontWeight.Normal, color: Color = C.ink, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE) =
-    Text(text, style = pop(size.sp, w, color), modifier = modifier, maxLines = maxLines)
+@Composable fun T(text: String, size: Int = 14, w: FontWeight = FontWeight.Normal, color: Color = C.ink, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE,
+                  align: androidx.compose.ui.text.style.TextAlign? = null) =
+    Text(text, style = pop(size.sp, w, color), modifier = modifier, maxLines = maxLines, textAlign = align, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
 
 /** Tıklanınca ses çıkaran sade düğme alanı */
 fun Modifier.tap(name: String? = null, sound: Boolean = true, onClick: () -> Unit): Modifier = this.clickable(

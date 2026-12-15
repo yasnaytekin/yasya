@@ -13,6 +13,7 @@ struct PhotoDayView: View {
     @State private var pending: Pending?
     @State private var caption = ""
     @State private var uploading = false
+    @State private var viewing: DayPhotos.Moment?
     private let cal = Config.istanbul
 
     var body: some View {
@@ -44,8 +45,9 @@ struct PhotoDayView: View {
             .onChange(of: pickerItem) { _, item in
                 Task { if let d = try? await item?.loadTransferable(type: Data.self), let img = UIImage(data: d) { pending = Pending(image: img) } }
             }
-            .sheet(isPresented: $showCamera) { CameraPicker { pending = Pending(image: $0) }.ignoresSafeArea() }
+            .fullScreenCover(isPresented: $showCamera) { CameraPicker { pending = Pending(image: $0) } }
             .sheet(item: $pending) { p in uploadSheet(p.image) }
+            .fullScreenCover(item: $viewing) { p in momentViewer(p) }
         }
     }
 
@@ -67,14 +69,59 @@ struct PhotoDayView: View {
                     Button { showCamera = true } label: { Label("Fotoğraf çek", systemImage: "camera") }
                     PhotosPicker(selection: $pickerItem, matching: .images) { Label("Galeriden seç", systemImage: "photo") }
                 } label: {
-                    Text(today?.of(m.me) == nil ? "Çek" : "Değiştir").font(.pop(13, .bold)).foregroundStyle(.white)
+                    Text(today?.of(m.me) == nil ? "Çek" : "Yeni an").font(.pop(13, .bold)).foregroundStyle(.white)
                         .padding(.horizontal, 16).frame(height: 38).background(Color.leaf, in: Capsule())
                 }
             }
             .padding(.horizontal, 12).padding(.vertical, 8).background(.white, in: RoundedRectangle(cornerRadius: 14))
+            momentsStrip
         }
         .padding(.vertical, 16).padding(.horizontal, 10).frame(maxWidth: .infinity)
         .background(Color.kraft, in: RoundedRectangle(cornerRadius: 22))
+    }
+
+    // Günün bütün anları (ilk fotoğraf + sonradan atılanlar)
+    @ViewBuilder var momentsStrip: some View {
+        let all = today?.all ?? []
+        if all.count > 2 || all.contains(where: { $0.kind == "moment" }) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Bugünün anları · \(all.count)").font(.pop(12, .heavy)).foregroundStyle(Color.brown).padding(.horizontal, 4)
+                ScrollView(.horizontal) {
+                    HStack(spacing: 8) {
+                        ForEach(all, id: \.uid) { p in momentTile(p) }
+                    }
+                    .padding(.horizontal, 4).padding(.vertical, 2)
+                }
+                .scrollIndicators(.hidden)
+            }
+        }
+    }
+    func momentTile(_ p: DayPhotos.Moment) -> some View {
+        Button { if !p.locked { viewing = p } } label: {
+            VStack(spacing: 0) {
+                ZStack {
+                    if !p.locked, let url = API.shared.imageURL(p.url) {
+                        AsyncImage(url: url) { $0.resizable().scaledToFill() } placeholder: { Color.paper }
+                    } else {
+                        Color.kraft.overlay(Image(systemName: "lock.fill").font(.system(size: 16)).foregroundStyle(Color.mute))
+                    }
+                }
+                .frame(width: 84, height: 96).clipped()
+                HStack(spacing: 4) {
+                    Circle().fill(Color.of(p.user)).frame(width: 6, height: 6)
+                    Text(timeOf(p.at)).font(.pop(10, .bold)).foregroundStyle(Color.mute)
+                }
+                .frame(height: 20)
+            }
+            .padding([.horizontal, .top], 5).background(.white)
+            .shadow(color: Color.ink.opacity(0.1), radius: 4, y: 3)
+        }
+        .buttonStyle(.plain)
+    }
+    func timeOf(_ s: String) -> String {
+        let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        guard let d = f.date(from: s) ?? ISO8601DateFormatter().date(from: s) else { return "" }
+        return d.formatted(.dateTime.hour().minute().locale(Locale(identifier: "tr_TR")))
     }
 
     var statusText: AttributedString {
@@ -110,6 +157,35 @@ struct PhotoDayView: View {
         }
         .padding([.horizontal, .top], 8).background(.white).rotationEffect(.degrees(rot))
         .shadow(color: Color.ink.opacity(0.14), radius: 8, y: 6)
+    }
+
+    func momentViewer(_ p: DayPhotos.Moment) -> some View {
+        ZStack(alignment: .top) {
+            Color.black.ignoresSafeArea()
+            AsyncImage(url: API.shared.imageURL(p.url)) { $0.resizable().scaledToFit() } placeholder: { ProgressView().tint(.white) }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            HStack {
+                Button { viewing = nil } label: { Image(systemName: "xmark").font(.system(size: 16, weight: .bold)).foregroundStyle(.white).frame(width: 44, height: 44).background(.white.opacity(0.15), in: Circle()) }
+                Spacer()
+                VStack(spacing: 0) {
+                    Text(m.name(p.user)).font(.pop(14, .heavy))
+                    Text(timeOf(p.at)).font(.pop(11))
+                }
+                .foregroundStyle(.white)
+                Spacer()
+                if p.user == m.me {
+                    Button {
+                        let day = today?.day ?? ""
+                        viewing = nil
+                        m.run(done: "Fotoğraf silindi") { try await API.shared.deleteMoment(p, day: day); await load() }
+                    } label: { Image(systemName: "trash").font(.system(size: 15, weight: .bold)).foregroundStyle(.white).frame(width: 44, height: 44).background(.white.opacity(0.15), in: Circle()) }
+                } else { Color.clear.frame(width: 44, height: 44) }
+            }
+            .padding(.horizontal, 16)
+            if let c = p.caption, !c.isEmpty {
+                VStack { Spacer(); Text(c).font(.pop(15, .semibold)).foregroundStyle(.white).padding(14).background(.black.opacity(0.5), in: Capsule()).padding(.bottom, 30) }
+            }
+        }
     }
 
     // ---- ay ızgarası
@@ -161,7 +237,7 @@ struct PhotoDayView: View {
                     await load()
                 }
             } label: {
-                Text(uploading ? "Gönderiliyor…" : "Günün fotoğrafı yap").font(.pop(16, .bold)).frame(maxWidth: .infinity).frame(height: 52)
+                Text(uploading ? "Gönderiliyor…" : (today?.of(m.me) == nil ? "Günün fotoğrafı yap" : "Anı paylaş")).font(.pop(16, .bold)).frame(maxWidth: .infinity).frame(height: 52)
                     .background(Color.burg, in: Capsule()).foregroundStyle(.white)
             }
             .disabled(uploading)
@@ -197,27 +273,7 @@ func monthName(_ key: String) -> String {
 }
 
 /// Kamera (UIImagePickerController sarmalayıcısı)
-struct CameraPicker: UIViewControllerRepresentable {
-    var done: (UIImage) -> Void
-    @Environment(\.dismiss) var dismiss
-    func makeUIViewController(context: Context) -> UIImagePickerController {
-        let p = UIImagePickerController()
-        p.sourceType = UIImagePickerController.isSourceTypeAvailable(.camera) ? .camera : .photoLibrary
-        p.delegate = context.coordinator
-        return p
-    }
-    func updateUIViewController(_ vc: UIImagePickerController, context: Context) {}
-    func makeCoordinator() -> Coord { Coord(self) }
-    final class Coord: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
-        let parent: CameraPicker
-        init(_ p: CameraPicker) { parent = p }
-        func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
-            if let img = info[.originalImage] as? UIImage { parent.done(img) }
-            parent.dismiss()
-        }
-        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { parent.dismiss() }
-    }
-}
+// CameraPicker artık App/Camera.swift içinde: Yasya'nın kendi kamerası
 
 // MARK: - Aylık albüm
 

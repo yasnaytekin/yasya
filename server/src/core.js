@@ -47,7 +47,7 @@ function db() {
     if (fs.existsSync(p)) _db.exec(fs.readFileSync(p, 'utf8'));
   }
   // sonradan eklenen sütunlar (varsa hata verir, yok sayılır)
-  for (const sql of ['ALTER TABLE food_logs ADD COLUMN lat REAL', 'ALTER TABLE food_logs ADD COLUMN lng REAL']) { try { _db.exec(sql); } catch {} }
+  for (const sql of ['ALTER TABLE food_logs ADD COLUMN lat REAL', 'ALTER TABLE food_logs ADD COLUMN lng REAL', 'ALTER TABLE food_logs ADD COLUMN item TEXT']) { try { _db.exec(sql); } catch {} }
   return _db;
 }
 const q = (sql, ...a) => db().prepare(sql).all(...a).map(r => ({ ...r }));

@@ -31,6 +31,8 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.focus.focusRequester
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.time.LocalDate
@@ -50,7 +52,20 @@ val LOKMA = mapOf("ev" to "0,8", "disarida" to "1,2", "siparis" to "1,5", "tatli
     var stats by remember { mutableStateOf<JSONObject?>(null) }
     var logs by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var together by remember { mutableStateOf(false) }
+    var asking by remember { mutableStateOf<Pair<String, String>?>(null) }
     val scope = rememberCoroutineScope()
+    asking?.let { (k, title) ->
+        FoodAskDialog(title, together, onDismiss = { asking = null }) { item, price, place ->
+            asking = null
+            val t = together; together = false
+            scope.launch {
+                runCatching { Api.food(k, t, item, price, place) }
+                    .onSuccess { Model.notice = "${item.ifBlank { title }} kaydedildi" + if (t) " (ikinize)" else "" }
+                    .onFailure { Model.error = it.message }
+                load(); Model.refresh()
+            }
+        }
+    }
     suspend fun load() {
         runCatching { stats = Api.obj("/food/stats?days=7") }
         runCatching { logs = Api.arr("/food?days=7").objs() }
@@ -75,13 +90,7 @@ val LOKMA = mapOf("ev" to "0,8", "disarida" to "1,2", "siparis" to "1,5", "tatli
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                 row.forEach { (k, title) ->
                     Box(Modifier.size(100.dp).clip(CircleShape).background(Color.White).border(BorderStroke(7.dp, if (k == "siparis") C.leaf else C.kraft), CircleShape)
-                        .tap("yemek.$k") {
-                            val t = together; together = false
-                            scope.launch {
-                                runCatching { Api.food(k, t) }.onSuccess { Model.notice = "$title kaydedildi" + if (t) " (ikinize)" else "" }.onFailure { Model.error = it.message }
-                                load(); Model.refresh()
-                            }
-                        }, contentAlignment = Alignment.Center) {
+                        .tap("yemek.$k") { asking = k to title }, contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) { T(title, 12, FontWeight.Bold, maxLines = 1); T("${LOKMA[k]} lokma", 10, FontWeight.SemiBold, C.mute) }
                     }
                 }
@@ -115,14 +124,19 @@ val LOKMA = mapOf("ev" to "0,8", "disarida" to "1,2", "siparis" to "1,5", "tatli
         logs.groupBy { it.optString("day") }.toSortedMap(compareByDescending { it }).forEach { (day, rows) ->
             T(dayTitle(day), 12, FontWeight.Bold, C.brown, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
             rows.forEach { r ->
-                Row(Modifier.padding(bottom = 6.dp).fillMaxWidth().height(40.dp).clip(RoundedCornerShape(12.dp)).background(Color.White).padding(horizontal = 12.dp),
+                Row(Modifier.padding(bottom = 6.dp).fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp)).background(Color.White).padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     T(timeOf(r.optString("created_at")), 12, FontWeight.Bold, C.mute, Modifier.width(44.dp))
                     Box(Modifier.size(8.dp).clip(CircleShape).background(C.of(r.optString("user")))); Spacer(Modifier.width(6.dp))
                     T(nameOf(r.optString("user")), 13, FontWeight.Bold); Spacer(Modifier.width(6.dp))
-                    T(FOODS.firstOrNull { it.first == r.optString("kind") }?.second ?: r.optString("kind"), 13)
-                    if (r.str("note") == "birlikte") { Spacer(Modifier.width(6.dp)); T("birlikte", 10, FontWeight.Bold, C.leaf) }
-                    Spacer(Modifier.weight(1f))
+                    val kindT = FOODS.firstOrNull { it.first == r.optString("kind") }?.second ?: r.optString("kind")
+                    val item = r.str("item")
+                    Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
+                        T(item ?: kindT, 13, if (item != null) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
+                        val sub = listOfNotNull(if (item != null) kindT else null, r.str("place"), if (r.str("note") == "birlikte") "birlikte" else null).joinToString(" · ")
+                        if (sub.isNotEmpty()) T(sub, 10, color = C.mute, maxLines = 1)
+                    }
+                    r.dbl("amount")?.takeIf { it > 0 }?.let { T("${it.toInt()} ₺", 12, FontWeight.Bold, C.burg); Spacer(Modifier.width(8.dp)) }
                     if (r.optString("user") == Model.me) Icon(Icons.Filled.Close, null, tint = C.mute, modifier = Modifier.size(18.dp).tap {
                         scope.launch { runCatching { Api.raw("DELETE", "/food/${r.optInt("id")}") }; load() }
                     })
@@ -161,21 +175,68 @@ object StepSync : SensorEventListener {
         val s = sm.getDefaultSensor(Sensor.TYPE_STEP_COUNTER) ?: return
         started = sm.registerListener(this, s, SensorManager.SENSOR_DELAY_UI)
     }
-    override fun onSensorChanged(e: SensorEvent) {
-        val total = e.values[0].toInt()
+    override fun onSensorChanged(e: SensorEvent) { record(e.values[0].toInt()) }
+
+    /**
+     * Sayaç telefon açıldığından beri toplam adımı verir. Günün tabanı eskiden "uygulamanın o gün ilk okuması"ydı;
+     * uygulama öğlen açılınca sabah atılan adımlar kayboluyordu. Artık taban, bir önceki günün SON okuması
+     * (arka planda 15 dakikada bir okunuyor), telefon yeniden başlatıldıysa 0.
+     */
+    @Synchronized fun record(total: Int) {
         val day = LocalDate.now(ISTANBUL).toString()
         val p = Store.prefs
-        if (p.getString("stepDay", null) != day || total < p.getInt("stepBase", 0)) {
-            p.edit().putString("stepDay", day).putInt("stepBase", total).apply()
+        val lastDay = p.getString("stepDay", null)
+        val lastTotal = p.getInt("stepLast", -1)
+        var base = p.getInt("stepBase", total)
+        var carry = if (p.getString("stepCarryDay", null) == day) p.getInt("stepCarry", 0) else 0
+        when {
+            lastDay == null -> base = total                                        // ilk kurulum: önceki adımları bilemeyiz
+            lastDay != day -> { base = if (lastTotal in 0..total) lastTotal else 0; carry = 0 }   // gün döndü
+            total < lastTotal -> { carry += (lastTotal - base).coerceAtLeast(0); base = 0 }       // telefon yeniden başladı
         }
-        today = total - p.getInt("stepBase", total)
-        p.edit().putInt("stepToday", today).apply()
+        today = (total - base).coerceAtLeast(0) + carry
+        p.edit().putString("stepDay", day).putInt("stepLast", total).putInt("stepBase", base)
+            .putString("stepCarryDay", day).putInt("stepCarry", carry).putInt("stepToday", today).apply()
     }
     override fun onAccuracyChanged(s: Sensor?, a: Int) {}
+
+    /** Sensörden tek bir okuma al (arka plan işi için) */
+    suspend fun readOnce(c: Context): Int? {
+        val sm = c.getSystemService(SensorManager::class.java) ?: return null
+        val s = sm.getDefaultSensor(Sensor.TYPE_STEP_COUNTER) ?: return null
+        return kotlinx.coroutines.withTimeoutOrNull(10_000) {
+            kotlinx.coroutines.suspendCancellableCoroutine { cont ->
+                val l = object : SensorEventListener {
+                    override fun onSensorChanged(e: SensorEvent) { sm.unregisterListener(this); if (cont.isActive) cont.resumeWith(Result.success(e.values[0].toInt())) }
+                    override fun onAccuracyChanged(s: Sensor?, a: Int) {}
+                }
+                sm.registerListener(l, s, SensorManager.SENSOR_DELAY_FASTEST)
+                cont.invokeOnCancellation { sm.unregisterListener(l) }
+            }
+        }
+    }
+
     suspend fun push(c: Context) {
         start(c)
         val n = Store.prefs.getInt("stepToday", 0)
         if (n > 0 && Store.paired) runCatching { Api.steps(n) }
+    }
+
+    /** 15 dakikada bir arka planda sayaç okunur: gece yarısı tabanı doğru kalır, adımlar sunucuya gider */
+    fun schedule(c: Context) {
+        val req = androidx.work.PeriodicWorkRequestBuilder<StepWorker>(15, java.util.concurrent.TimeUnit.MINUTES).build()
+        androidx.work.WorkManager.getInstance(c).enqueueUniquePeriodicWork("steps", androidx.work.ExistingPeriodicWorkPolicy.KEEP, req)
+    }
+}
+
+class StepWorker(ctx: Context, params: androidx.work.WorkerParameters) : androidx.work.CoroutineWorker(ctx, params) {
+    override suspend fun doWork(): Result {
+        if (androidx.core.content.ContextCompat.checkSelfPermission(applicationContext, android.Manifest.permission.ACTIVITY_RECOGNITION)
+            != android.content.pm.PackageManager.PERMISSION_GRANTED && android.os.Build.VERSION.SDK_INT >= 29) return Result.success()
+        StepSync.readOnce(applicationContext)?.let { StepSync.record(it) }
+        val n = Store.prefs.getInt("stepToday", 0)
+        if (n > 0 && Store.paired) runCatching { Api.steps(n) }
+        return Result.success()
     }
 }
 
@@ -235,4 +296,38 @@ object StepSync : SensorEventListener {
         }
         Spacer(Modifier.height(20.dp))
     }
+}
+
+
+/** "Ne yedin?" sorusu: ne yedin, kaç para, nerede */
+@Composable fun FoodAskDialog(title: String, together: Boolean, onDismiss: () -> Unit, save: (String, Double?, String) -> Unit) {
+    var item by remember { mutableStateOf("") }
+    var price by remember { mutableStateOf("") }
+    var place by remember { mutableStateOf("") }
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = C.paper,
+        title = { Column { T("Ne yedin?", 24, FontWeight.ExtraBold); T(title + if (together) " · ikinize" else "", 12, FontWeight.SemiBold, C.mute) } },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                androidx.compose.material3.OutlinedTextField(item, { item = it.take(80) }, label = { T("Yemek", 12) }, placeholder = { T("örn. lahmacun, mantı", 14, color = C.mute) },
+                    singleLine = true, textStyle = pop(16.sp, FontWeight.Normal, C.ink), modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.material3.OutlinedTextField(price, { price = it.filter { c -> c.isDigit() || c == ',' || c == '.' }.take(8) }, label = { T("Fiyat (₺)", 12) },
+                        singleLine = true, textStyle = pop(16.sp, FontWeight.Normal, C.ink), modifier = Modifier.width(110.dp),
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal))
+                    androidx.compose.material3.OutlinedTextField(place, { place = it.take(80) }, label = { T("Nerede", 12) },
+                        singleLine = true, textStyle = pop(16.sp, FontWeight.Normal, C.ink), modifier = Modifier.weight(1f))
+                }
+                T("Fiyat fişteki Harcama satırına eklenir. Boş bırakabilirsin.", 11, color = C.mute)
+            }
+        },
+        confirmButton = {
+            Pill("Kaydet") { save(item.trim(), price.replace(',', '.').toDoubleOrNull(), place.trim()) }
+        },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { T("Vazgeç", 14, FontWeight.Bold, C.mute) } },
+    )
 }

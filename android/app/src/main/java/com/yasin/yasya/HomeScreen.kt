@@ -90,6 +90,7 @@ val STATUSES = listOf(
                 verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.Pets, null, Modifier.size(16.dp), tint = C.ink); Spacer(Modifier.width(4.dp)); T(s?.o("pet")?.str("name") ?: "Rıfkıcan", 13, FontWeight.Bold, maxLines = 1)
             }
+            Spacer(Modifier.width(6.dp)); CircleButton(Icons.Outlined.Checkroom, size = 36.dp) { go(Route.Gardrop) }
             Spacer(Modifier.width(6.dp)); CircleButton(Icons.Outlined.PhotoLibrary, size = 36.dp) { go(Route.Anilar) }
             Spacer(Modifier.width(6.dp)); CircleButton(Icons.Outlined.CalendarMonth, size = 36.dp) { go(Route.Ajanda) }
             Spacer(Modifier.width(6.dp)); CircleButton(Icons.Outlined.PhotoCamera, size = 36.dp) { go(Route.Foto) }
@@ -114,6 +115,26 @@ val STATUSES = listOf(
             Box(Modifier.align(Alignment.BottomCenter).padding(horizontal = 14.dp, vertical = 30.dp).fillMaxWidth().height(80.dp).clip(RoundedCornerShape(28.dp)).background(C.burg))
             Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 54.dp), horizontalArrangement = Arrangement.spacedBy(30.dp)) {
                 CatImage("asya-film", 120.dp); CatImage("yasin-film", 120.dp)
+            }
+            // aradaki mesafe (iOS'taki gibi kesik çizgili kavis + etiket)
+            val dist = s?.o("location")?.o("distance")
+            androidx.compose.foundation.Canvas(Modifier.align(Alignment.TopCenter).padding(top = 40.dp).fillMaxWidth(0.42f).height(34.dp)) {
+                val p = androidx.compose.ui.graphics.Path().apply { moveTo(0f, 0f); quadraticBezierTo(size.width / 2, size.height * 1.6f, size.width, 0f) }
+                drawPath(p, C.ink, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx(),
+                    pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 5.dp.toPx()))))
+            }
+            val km = dist?.dbl("km")
+            val label = when {
+                dist?.optBoolean("hidden") == true -> "gizli"
+                dist?.optBoolean("together") == true -> "yan yana"
+                km == null -> null
+                km < 10 -> String.format(java.util.Locale("tr", "TR"), "%.1f km", km)
+                else -> "${km.toInt()} km"
+            }
+            if (label != null) {
+                T(label, 12, FontWeight.Bold, C.ink, Modifier.align(Alignment.TopCenter).padding(top = 58.dp).rotate(-3f)
+                    .clip(RoundedCornerShape(8.dp)).background(Color.White).border(1.5.dp, C.ink, RoundedCornerShape(8.dp))
+                    .padding(horizontal = 10.dp, vertical = 3.dp), maxLines = 1)
             }
             val ps = s?.o("status")?.o("partner")
             if (ps != null && ps.optBoolean("fresh")) {

@@ -8,6 +8,7 @@ struct FoodView: View {
     @State private var flash: FoodKind?
     @State private var together = false
     @State private var logs: [FoodLog] = []
+    @State private var asking: FoodKind?
 
     var body: some View {
         ScrollView {
@@ -53,15 +54,24 @@ struct FoodView: View {
         .background(Color.paper.ignoresSafeArea())
         .task { await load() }
         .refreshable { await load() }
+        .sheet(item: $asking) { k in
+            FoodAskSheet(kind: k, together: together) { item, price, place in
+                let t = together
+                m.run(done: "\(item.isEmpty ? k.title : item) kaydedildi" + (t ? " (ikinize)" : "")) {
+                    try await API.shared.logFood(k, place: place, together: t, item: item, amount: price); await load()
+                }
+                together = false
+            }
+            .presentationDetents([.height(430)])
+        }
     }
 
     func plate(_ k: FoodKind) -> some View {
         let hot = flash == k || (k == .siparis && flash == nil)
         return Button {
             flash = k
-            let t = together
-            m.run(done: "\(k.title) kaydedildi" + (t ? " (ikinize)" : "")) { try await API.shared.logFood(k, together: t); await load() }
-            together = false
+            Sound.tap()
+            asking = k
         } label: {
             VStack(spacing: 0) {
                 Text(k.title).font(.pop(k.title.count > 9 ? 12 : 13, .bold)).lineLimit(1).minimumScaleFactor(0.8)
@@ -151,8 +161,13 @@ struct FoodView: View {
             Text(r.time).font(.pop(12, .bold)).foregroundStyle(Color.mute).frame(width: 42, alignment: .leading)
             Circle().fill(Color.of(r.user)).frame(width: 8, height: 8)
             Text(m.name(r.user)).font(.pop(13, .bold))
-            Text(r.kindTitle).font(.pop(13))
-            if let pl = r.place { Text("· \(pl)").font(.pop(12)).foregroundStyle(Color.mute).lineLimit(1) }
+            VStack(alignment: .leading, spacing: 0) {
+                Text(r.item ?? r.kindTitle).font(.pop(13, r.item == nil ? .regular : .semibold)).lineLimit(1)
+                if r.item != nil || r.place != nil {
+                    Text([r.item != nil ? r.kindTitle : nil, r.place].compactMap { $0 }.joined(separator: " · ")).font(.pop(10)).foregroundStyle(Color.mute).lineLimit(1)
+                }
+            }
+            if let a = r.amount, a > 0 { Text("\(Int(a.rounded())) ₺").font(.pop(12, .bold)).foregroundStyle(Color.burg) }
             if r.together {
                 Text("birlikte").font(.pop(10, .bold)).foregroundStyle(Color.leaf).padding(.horizontal, 6).padding(.vertical, 1)
                     .overlay(Capsule().stroke(Color.leaf, lineWidth: 1))
@@ -165,7 +180,7 @@ struct FoodView: View {
                 .buttonStyle(.plain)
             }
         }
-        .padding(.horizontal, 12).frame(height: 40)
+        .padding(.horizontal, 12).frame(minHeight: 44)
         .background(.white, in: RoundedRectangle(cornerRadius: 12))
     }
     func dayTitle(_ d: String) -> String {
@@ -313,6 +328,59 @@ struct Checker: View {
                     Rectangle().fill(r % 2 == 0 ? .white : Color.ink)
                 }
             }
+        }
+    }
+}
+
+
+// "Ne yedin?" sorusu: yemeğin adı, fiyatı, yeri
+struct FoodAskSheet: View {
+    let kind: FoodKind
+    let together: Bool
+    var save: (String, Double?, String?) -> Void
+    @Environment(\.dismiss) var dismiss
+    @State private var item = ""
+    @State private var price = ""
+    @State private var place = ""
+    @FocusState private var focus: Int?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Ne yedin?").font(.pop(24, .heavy))
+                    Text(kind.title + (together ? " · ikinize" : "")).font(.pop(12, .semibold)).foregroundStyle(Color.mute)
+                }
+                Spacer()
+                Button { dismiss() } label: { Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).foregroundStyle(Color.mute).frame(width: 34, height: 34).background(Color.paper, in: Circle()) }
+            }
+            field("Yemek", "örn. lahmacun, mantı", $item, 0)
+            HStack(spacing: 10) {
+                field("Fiyat (₺)", "0", $price, 1).keyboardType(.decimalPad).frame(width: 120)
+                field("Nerede", kind == .ev ? "evde" : "mekan", $place, 2)
+            }
+            Text("Fiyat fişteki Harcama satırına eklenir. Boş bırakabilirsin.").font(.pop(11)).foregroundStyle(Color.mute)
+            Button {
+                let p = Double(price.replacingOccurrences(of: ",", with: ".").filter { "0123456789.".contains($0) })
+                save(item.trimmingCharacters(in: .whitespaces), p, place.trimmingCharacters(in: .whitespaces))
+                dismiss()
+            } label: {
+                Text("Kaydet").font(.pop(16, .bold)).foregroundStyle(.white).frame(maxWidth: .infinity).frame(height: 52).background(Color.leaf, in: Capsule())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(20)
+        .background(Color.paper.ignoresSafeArea())
+        .onAppear { focus = 0 }
+    }
+
+    func field(_ label: String, _ hint: String, _ v: Binding<String>, _ i: Int) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label).font(.pop(11, .bold)).foregroundStyle(Color.brown)
+            TextField(hint, text: v).font(.pop(15)).focused($focus, equals: i)
+                .padding(.horizontal, 12).frame(height: 46)
+                .background(.white, in: RoundedRectangle(cornerRadius: 12))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.kraft, lineWidth: 2))
         }
     }
 }

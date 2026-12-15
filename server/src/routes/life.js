@@ -21,19 +21,20 @@ add('POST', '/food', async ({ user, body }) => {
   // yerken neredeydin: son 30 dakikadaki konum (birlikte mi yediniz kararı için)
   const here = q1('SELECT lat, lng, updated_at FROM locations WHERE user = ?', user);
   const fresh = here?.lat != null && minsSince(here.updated_at) <= 30;
-  const r = run('INSERT INTO food_logs (user, kind, place, amount, note, day, created_at, lat, lng) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    user, kind, str(body.place, 80), amount, str(body.note, 200), dayOf(), at, fresh ? here.lat : null, fresh ? here.lng : null);
+  const item = str(body.item, 80);   // "ne yedin?" cevabı
+  const r = run('INSERT INTO food_logs (user, kind, place, amount, note, day, created_at, lat, lng, item) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    user, kind, str(body.place, 80), amount, str(body.note, 200), dayOf(), at, fresh ? here.lat : null, fresh ? here.lng : null, item);
   pet.apply('food_log', user);
   // "Birlikte yedik": diğerine de aynı anda kayıt düşer, böylece birlikte yenen öğün sayılır
   if (body.together) {
-    run('INSERT INTO food_logs (user, kind, place, amount, note, day, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      partnerOf(user), kind, str(body.place, 80), null, 'birlikte', dayOf(), at);
+    run('INSERT INTO food_logs (user, kind, place, amount, note, day, created_at, item) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      partnerOf(user), kind, str(body.place, 80), null, 'birlikte', dayOf(), at, item);
     pet.apply('together', user);
     await notify(partnerOf(user), { title: `${NAME[user]} birlikte yediğinizi yazdı`, body: 'Sana da bir porsiyon eklendi', data: { type: 'food', kind, from: user } });
     return { id: Number(r.lastInsertRowid), weight: weights(user).food, together: true };
   }
   logEvent(user, 'activity', null);
-  if (kind === 'siparis') await notify(partnerOf(user), { title: `🛵 ${NAME[user]} sipariş verdi`, body: body.place ? String(body.place).slice(0, 80) : 'Kedisi biraz daha tombullaştı', data: { type: 'food', kind, from: user } });
+  if (kind === 'siparis') await notify(partnerOf(user), { title: `${NAME[user]} sipariş verdi`, body: item || (body.place ? String(body.place).slice(0, 80) : 'Kedisi biraz daha tombullaştı'), data: { type: 'food', kind, from: user } });
   else await refreshWidgets(USERS);
   return { id: Number(r.lastInsertRowid), weight: weights(user).food };
 });
@@ -47,7 +48,7 @@ add('DELETE', '/food/:id', async ({ user, params }) => {
 
 add('GET', '/food', ({ query }) => {
   const days = Math.min(90, +query.days || 7);
-  return q('SELECT id, user, kind, place, amount, note, day, created_at FROM food_logs WHERE day > ? ORDER BY id DESC', daysAgo(days));
+  return q('SELECT id, user, kind, place, amount, note, item, day, created_at FROM food_logs WHERE day > ? ORDER BY id DESC', daysAgo(days));
 });
 
 // Birlikte yenen öğün: "Birlikte yiyoruz" ile girilenler ya da yarım saat içinde girilip

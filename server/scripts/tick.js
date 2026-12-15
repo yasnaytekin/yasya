@@ -37,5 +37,13 @@ async function main() {
   }
 }
 
-if (require.main === module) main().then(() => console.log('tick ok')).catch(e => { console.error(e); process.exit(1); });
+// Sunucuyu sıcak tut: cPanel (Passenger) boşta kalan uygulamayı kapatıyor, sabah ilk açılış yavaş oluyordu.
+// Cron her 10 dakikada bir uygulamaya küçük bir istek atar, süreç uyumaz.
+async function keepWarm() {
+  if (process.env.PUSH_DRY_RUN) return;
+  const url = (process.env.PUBLIC_URL || 'https://manifambirds.com.tr/yasya') + '/status/kinds';
+  try { await fetch(url, { signal: AbortSignal.timeout(8000) }); } catch {}
+}
+
+if (require.main === module) main().then(keepWarm).then(() => console.log('tick ok')).catch(e => { console.error(e); process.exit(1); });
 module.exports = { main };

@@ -10,10 +10,21 @@ struct DayPhotos: Codable, Hashable {
         var caption: String?
         var url: String?
     }
+    struct Moment: Codable, Hashable, Identifiable {
+        var id: Int
+        var kind: String
+        var user: String
+        var locked: Bool
+        var url: String?
+        var caption: String?
+        var at: String
+        var uid: String { "\(kind)-\(id)" }
+    }
     var day: String
     var complete: Bool
     var asya: Shot?
     var yasin: Shot?
+    var all: [Moment]?
     func of(_ u: String) -> Shot? { u == "asya" ? asya : yasin }
 }
 
@@ -121,6 +132,9 @@ extension API {
         var b: [String: Any] = ["image": jpeg.base64EncodedString(), "width": width, "height": height]
         if let caption, !caption.isEmpty { b["caption"] = caption }
         return try JSONDecoder().decode(DayPhotos.self, from: try await raw("POST", "/photos", body: b))
+    }
+    func deleteMoment(_ m: DayPhotos.Moment, day: String) async throws {
+        if m.kind == "moment" { try await raw("DELETE", "/photos/m/\(m.id)") } else { try await raw("DELETE", "/photos/\(day)") }
     }
     func album(_ month: String) async throws -> Album { try await get("/album/\(month)") }
     /// Kimlik gerektiren resimler: AsyncImage başlık gönderemediği için token adrese eklenir
@@ -262,7 +276,7 @@ extension API {
 
 // MARK: - Yemek kayıtları ve anlık konum
 struct FoodLog: Codable, Identifiable, Hashable {
-    var id: Int; var user: String; var kind: String; var place: String?; var note: String?; var day: String; var created_at: String
+    var id: Int; var user: String; var kind: String; var place: String?; var note: String?; var item: String?; var amount: Double?; var day: String; var created_at: String
     var kindTitle: String { FoodKind(rawValue: kind)?.title ?? kind }
     var together: Bool { note == "birlikte" }
     var time: String {

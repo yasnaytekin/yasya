@@ -24,25 +24,45 @@ add('POST', '/photos', async ({ user, body }) => {
   fs.mkdirSync(PHOTO_DIR, { recursive: true });
   const file = `${day}-${user}-${crypto.randomBytes(4).toString('hex')}.jpg`;
   fs.writeFileSync(path.join(PHOTO_DIR, file), buf);
-  const old = q1('SELECT file FROM daily_photos WHERE user = ? AND day = ?', user, day);
-  if (old) fs.rmSync(path.join(PHOTO_DIR, old.file), { force: true });
-  run(`INSERT INTO daily_photos (user, day, file, caption, width, height, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(user, day) DO UPDATE SET file = excluded.file, caption = excluded.caption, width = excluded.width, height = excluded.height, created_at = excluded.created_at`,
-    user, day, file, str(body.caption, 120), body.width | 0 || null, body.height | 0 || null, iso());
+  const first = !q1('SELECT 1 FROM daily_photos WHERE user = ? AND day = ?', user, day);
+  const caption = str(body.caption, 120), w = body.width | 0 || null, h = body.height | 0 || null;
+  // Günün ilki "günün fotoğrafı" olur (kolaj kuralı onunla işler); sonrakiler anlık fotoğraf olarak eklenir, hiçbiri silinmez
+  if (first) run(`INSERT INTO daily_photos (user, day, file, caption, width, height, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`, user, day, file, caption, w, h, iso());
+  else run(`INSERT INTO photo_moments (user, day, file, caption, width, height, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`, user, day, file, caption, w, h, iso());
   logEvent(user, 'activity', null);
   const partner = partnerOf(user);
   const both = !!q1('SELECT 1 FROM daily_photos WHERE user = ? AND day = ?', partner, day);
-  if (!old) await notify(partner, both
-    ? { title: '📸 Günün kolajı tamam', body: `${NAME[user]} de fotoğrafını attı, ikisi yan yana`, data: { type: 'photo', day } }
-    : { title: `📸 ${NAME[user]} günün fotoğrafını attı`, body: 'Seninki görünmeden onunki açılmaz', data: { type: 'photo', day } });
-  else await refreshWidgets(partner);
+  await notify(partner, first
+    ? (both ? { title: 'Günün kolajı tamam', body: `${NAME[user]} de fotoğrafını attı, ikisi yan yana`, data: { type: 'photo', day } }
+            : { title: `${NAME[user]} günün fotoğrafını attı`, body: 'Seninki görünmeden onunki açılmaz', data: { type: 'photo', day } })
+    : { title: `${NAME[user]} yeni bir an paylaştı`, body: caption || (both ? 'Günün fotoğraflarına eklendi' : 'Görmek için sen de bir fotoğraf at'), data: { type: 'photo', day } });
   return dayView(day, user);
-}, { bodyLimit: 8 << 20 });
+});
 
 add('DELETE', '/photos/:day', ({ user, params }) => {
   const old = q1('SELECT file FROM daily_photos WHERE user = ? AND day = ?', user, params.day);
   if (old) { fs.rmSync(path.join(PHOTO_DIR, old.file), { force: true }); run('DELETE FROM daily_photos WHERE user = ? AND day = ?', user, params.day); }
+  // anlık fotoğraf varsa en eskisi günün fotoğrafı olur
+  const next = q1('SELECT * FROM photo_moments WHERE user = ? AND day = ? ORDER BY id LIMIT 1', user, params.day);
+  if (old && next) {
+    run(`INSERT INTO daily_photos (user, day, file, caption, width, height, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`, user, next.day, next.file, next.caption, next.width, next.height, next.created_at);
+    run('DELETE FROM photo_moments WHERE id = ?', next.id);
+  }
   return { ok: true };
+});
+add('DELETE', '/photos/m/:id', ({ user, params }) => {
+  const m = q1('SELECT * FROM photo_moments WHERE id = ? AND user = ?', +params.id, user) || fail(404, 'Fotoğraf yok');
+  fs.rmSync(path.join(PHOTO_DIR, m.file), { force: true });
+  run('DELETE FROM photo_moments WHERE id = ?', m.id);
+  return { ok: true };
+});
+add('GET', '/photos/m/:id.jpg', ({ user, params }) => {
+  const r = q1('SELECT * FROM photo_moments WHERE id = ?', +params.id) || fail(404, 'Fotoğraf yok');
+  const mine = !!q1('SELECT 1 FROM daily_photos WHERE user = ? AND day = ?', user, r.day);
+  if (r.user !== user && !mine && r.day >= dayOf()) fail(403, 'Önce kendi fotoğrafını at');
+  const p = path.join(PHOTO_DIR, r.file);
+  if (!fs.existsSync(p)) fail(404, 'Dosya yok');
+  return raw(fs.readFileSync(p), { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=31536000, immutable' });
 });
 
 // Kolaj kuralı: ikisi de atana kadar karşı tarafın fotoğrafı kilitli (sadece "attı" bilgisi görünür)
@@ -55,7 +75,17 @@ function dayView(day, viewer) {
     const open = both || u === viewer || day < dayOf();
     return { id: r.id, posted: true, locked: !open, caption: open ? r.caption : null, url: open ? `/photos/${r.id}.jpg` : null, width: r.width, height: r.height, at: r.created_at };
   };
-  return { day, complete: both, asya: one('asya'), yasin: one('yasin') };
+  // Günün bütün fotoğrafları (ilkler + anlıklar), eskiden yeniye. Karşı tarafınkiler, sen bir tane atana kadar kilitli.
+  const iPosted = !!rows[viewer];
+  const canSee = u => u === viewer || iPosted || day < dayOf();
+  const all = [
+    ...Object.values(rows).map(r => ({ id: r.id, kind: 'daily', user: r.user, file: `/photos/${r.id}.jpg`, caption: r.caption, at: r.created_at, width: r.width, height: r.height })),
+    ...q('SELECT * FROM photo_moments WHERE day = ?', day).map(r => ({ id: r.id, kind: 'moment', user: r.user, file: `/photos/m/${r.id}.jpg`, caption: r.caption, at: r.created_at, width: r.width, height: r.height })),
+  ].sort((a, b) => a.at.localeCompare(b.at)).map(p => {
+    const open = canSee(p.user);
+    return { id: p.id, kind: p.kind, user: p.user, locked: !open, url: open ? p.file : null, caption: open ? p.caption : null, at: p.at, width: p.width, height: p.height };
+  });
+  return { day, complete: both, asya: one('asya'), yasin: one('yasin'), all, count: all.length };
 }
 add('GET', '/photos/today', ({ user }) => dayView(dayOf(), user));
 add('GET', '/photos/day/:day', ({ user, params }) => { if (!isDay(params.day)) fail(400, 'Gün geçersiz'); return dayView(params.day, user); });
