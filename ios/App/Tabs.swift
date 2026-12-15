@@ -264,7 +264,7 @@ struct StepsView: View {
         let t = min(1, Double(steps(u)) / goal)
         let start = -Double.pi / 2 - 0.25
         let a = start + 2 * .pi * t
-        let p = CGPoint(x: c.x + rx * cos(a), y: c.y + ry * sin(a))
+        let p = CGPoint(x: c.x + rx * CGFloat(Foundation.cos(a)), y: c.y + ry * CGFloat(Foundation.sin(a)))
         return CatImage(key: "\(u)-steps", height: 64)
             .frame(width: 62, height: 62).background(Circle().fill(.white)).clipShape(Circle())
             .overlay(Circle().stroke(u == "asya" ? Color.burg : Color.brown, lineWidth: 3))

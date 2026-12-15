@@ -85,7 +85,7 @@ add('PUT', '/home/style', async ({ user, body }) => {
   return st;
 });
 // /home/scene.svg?anim=0&sofa=bulut&bg=gece (önizleme için sofa/bg verilebilir)
-add('GET', '/home/scene.svg', ({ query }) => raw(cats.renderHome({ sofa: query.sofa, bg: query.bg, anim: query.anim !== '0' }), { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' }));
+add('GET', '/home/scene.svg', ({ query }) => raw(cats.renderHome({ sofa: query.sofa, bg: query.bg, anim: query.anim !== '0' }), { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' }), { auth: false });
 add('PUT', '/cats/me/profile', async ({ user, body }) => { const p = cats.setProfile(user, body); await refreshWidgets(USERS); return p; });
 add('POST', '/cats/me/state', async ({ user, body }) => {
   const minutes = Math.min(24 * 60, Math.max(1, +body.minutes || 120));
