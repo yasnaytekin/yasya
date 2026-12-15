@@ -45,7 +45,7 @@ val TR: Locale = Locale.forLanguageTag("tr-TR")
 fun fmt(v: Double?): String = v?.let { if (it % 1.0 == 0.0) it.toInt().toString() else String.format(TR, "%.1f", it) } ?: "–"
 fun Int.tr(): String = String.format(TR, "%,d", this)
 
-val FOODS = listOf("ev" to "Ev yemeği", "disarida" to "Dışarıda", "siparis" to "Sipariş", "tatli" to "Tatlı", "atistirmalik" to "Atıştırmalık", "kahve" to "Kahve")
+val FOODS = listOf("ev" to "Evde/yurtta", "disarida" to "Dışarıda", "siparis" to "Sipariş", "tatli" to "Tatlı", "atistirmalik" to "Atıştırmalık", "kahve" to "Kahve/çay")
 val LOKMA = mapOf("ev" to "0,8", "disarida" to "1,2", "siparis" to "1,5", "tatli" to "1,2", "atistirmalik" to "0,6", "kahve" to "0,3")
 
 @Composable fun FoodScreen() {
@@ -54,6 +54,10 @@ val LOKMA = mapOf("ev" to "0,8", "disarida" to "1,2", "siparis" to "1,5", "tatli
     var together by remember { mutableStateOf(false) }
     var asking by remember { mutableStateOf<Pair<String, String>?>(null) }
     val scope = rememberCoroutineScope()
+    suspend fun load() {
+        runCatching { stats = Api.obj("/food/stats?days=7") }
+        runCatching { logs = Api.arr("/food?days=7").objs() }
+    }
     asking?.let { (k, title) ->
         FoodAskDialog(title, together, onDismiss = { asking = null }) { item, price, place ->
             asking = null
@@ -65,10 +69,6 @@ val LOKMA = mapOf("ev" to "0,8", "disarida" to "1,2", "siparis" to "1,5", "tatli
                 load(); Model.refresh()
             }
         }
-    }
-    suspend fun load() {
-        runCatching { stats = Api.obj("/food/stats?days=7") }
-        runCatching { logs = Api.arr("/food?days=7").objs() }
     }
     LaunchedEffect(Unit) { load() }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {

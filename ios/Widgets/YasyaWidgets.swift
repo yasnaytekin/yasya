@@ -323,7 +323,7 @@ private struct StatusRow: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             HStack(spacing: 3) {
-                ForEach(StatusKind.allCases.filter { $0 != .diger }) { k in
+                ForEach(StatusKind.allCases.filter { $0 != .diger && $0 != .film }) { k in
                     Button(intent: StatusIntent(kind: k)) {
                         Image(systemName: k.symbol).font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.ink).frame(width: 25, height: 25)
                             .background(mine(k) ? Color(hex: 0xF4DDE3) : Color.kraft, in: Circle())
@@ -359,12 +359,8 @@ struct HaberWidgetView: View {
                 .padding(10).frame(width: 112, alignment: .topLeading).frame(maxHeight: .infinity)
                 .background(Color.paper, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: 4), spacing: 5) {
-                    ForEach(StatusKind.allCases) { k in
-                        if k == .diger {
-                            Link(destination: URL(string: "yasya://ana")!) { tile(k) }
-                        } else {
-                            Button(intent: StatusIntent(kind: k)) { tile(k) }.buttonStyle(.plain)
-                        }
+                    ForEach(StatusKind.allCases.filter { $0 != .diger }) { k in
+                        Button(intent: StatusIntent(kind: k)) { tile(k) }.buttonStyle(.plain)
                     }
                     Button(intent: PokeIntent(kind: .durt)) {
                         Text("Dürt").font(.pop(10, .bold)).foregroundStyle(.white).frame(maxWidth: .infinity).frame(height: 52).background(Color.burg, in: RoundedRectangle(cornerRadius: 12))

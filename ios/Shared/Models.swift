@@ -15,6 +15,7 @@ struct Summary: Codable {
     var films: FilmsInfo?
     var photos: DayPhotos?
     var status: StatusPair?
+    var home: HomeStyle?
 
     func name(_ u: String) -> String { cats?[u]?.name ?? (u == "asya" ? "Asya" : "Yasin") }
 }
@@ -109,12 +110,12 @@ enum FoodKind: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .ev: "Ev yemeği"
+        case .ev: "Evde/yurtta"
         case .disarida: "Dışarıda"
         case .siparis: "Sipariş"
         case .tatli: "Tatlı"
         case .atistirmalik: "Atıştırmalık"
-        case .kahve: "Kahve"
+        case .kahve: "Kahve/çay"
         }
     }
     var lokma: String {
@@ -147,7 +148,7 @@ enum PokeKind: String, CaseIterable, Identifiable {
 // MARK: - Haber ver
 
 enum StatusKind: String, CaseIterable, Identifiable {
-    case uyuyorum, uyandim, okula_gidiyorum, okuldan_donuyorum, yemek, film, diger
+    case uyuyorum, uyandim, okula_gidiyorum, okuldan_donuyorum, eve_geldim, yemek, film, diger
     var id: String { rawValue }
     /// SF Symbol (emoji yok, hep simge)
     /// tasarımdaki ince çizgi simgeler
@@ -156,7 +157,8 @@ enum StatusKind: String, CaseIterable, Identifiable {
         case .uyuyorum: "moon"
         case .uyandim: "sun.max"
         case .okula_gidiyorum: "book.closed"
-        case .okuldan_donuyorum: "house"
+        case .okuldan_donuyorum: "figure.walk"
+        case .eve_geldim: "house"
         case .yemek: "fork.knife"
         case .film: "film"
         case .diger: "pencil"
@@ -167,7 +169,8 @@ enum StatusKind: String, CaseIterable, Identifiable {
         case .uyuyorum: "moon.zzz.fill"
         case .uyandim: "sun.max.fill"
         case .okula_gidiyorum: "book.fill"
-        case .okuldan_donuyorum: "house.fill"
+        case .okuldan_donuyorum: "figure.walk"
+        case .eve_geldim: "house.fill"
         case .yemek: "fork.knife"
         case .film: "film.fill"
         case .diger: "pencil"
@@ -179,6 +182,7 @@ enum StatusKind: String, CaseIterable, Identifiable {
         case .uyandim: "Uyandım"
         case .okula_gidiyorum: "Okula gidiyorum"
         case .okuldan_donuyorum: "Okuldan dönüyorum"
+        case .eve_geldim: "Eve/yurda geldim"
         case .yemek: "Yemek yiyeceğim"
         case .film: "Film izliyorum"
         case .diger: "Diğer"
@@ -191,6 +195,7 @@ enum StatusKind: String, CaseIterable, Identifiable {
         case .uyandim: "uyandı"
         case .okula_gidiyorum: "okula gidiyor"
         case .okuldan_donuyorum: "okuldan dönüyor"
+        case .eve_geldim: "eve/yurda vardı"
         case .yemek: "yemek yiyecek"
         case .film: "film izliyor"
         case .diger: ""

@@ -70,3 +70,13 @@ CREATE TABLE IF NOT EXISTS photo_moments (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_moments_day ON photo_moments(day, user);
+
+-- Salon: ikisinin ortak koltuğu ve arka planı (tek satır)
+CREATE TABLE IF NOT EXISTS home_style (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  sofa TEXT NOT NULL DEFAULT 'kadife',
+  bg TEXT NOT NULL DEFAULT 'salon',
+  updated_by TEXT,
+  updated_at TEXT
+);
+INSERT OR IGNORE INTO home_style (id) VALUES (1);

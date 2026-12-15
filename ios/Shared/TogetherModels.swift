@@ -212,7 +212,8 @@ struct ClubHistory: Codable {
 }
 
 // MARK: - Gardırop
-struct CatProfile: Codable { var fur: String; var eyes: String; var outfit: String; var hat: String; var face: String; var neck: String }
+struct CatProfile: Codable { var fur: String; var eyes: String; var outfit: String; var hat: String; var face: String; var neck: String; var pose: String? }
+struct HomeStyle: Codable { var sofa: String; var bg: String }
 struct CatDetail: Codable { var profile: CatProfile }
 typealias CatOptions = [String: [String: String]]
 
@@ -222,6 +223,9 @@ extension API {
     func clubHistory() async throws -> ClubHistory { try await get("/club/history") }
     func catOptions() async throws -> CatOptions { try await get("/cats/options") }
     func cat(_ who: String) async throws -> CatDetail { try await get("/cats/\(who)") }
+    func homeOptions() async throws -> CatOptions { try await get("/home/options") }
+    func homeStyle() async throws -> HomeStyle { try await get("/home/style") }
+    func setHomeStyle(_ patch: [String: String]) async throws { _ = try await raw("PUT", "/home/style", body: patch) }
     func setCatProfile(_ patch: [String: String]) async throws { _ = try await raw("PUT", "/cats/me/profile", body: patch) }
     func setPet(name: String?, fur: String?, eyes: String?) async throws {
         var b: [String: Any] = [:]

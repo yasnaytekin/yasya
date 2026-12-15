@@ -5,12 +5,12 @@ const { q, q1, run, iso, dayOf, daysAgo, hourOf, minsSince, clamp, r1, partnerOf
 
 // Yemek türleri ve kediye etkisi (porsiyon ağırlığı)
 const FOOD_KINDS = {
-  ev:           { ad: 'Ev yemeği',    w: 0.8 },
+  ev:           { ad: 'Evde/yurtta',  w: 0.8 },
   disarida:     { ad: 'Dışarıda',     w: 1.2 },
   siparis:      { ad: 'Sipariş',      w: 1.5 },
   tatli:        { ad: 'Tatlı',        w: 1.2 },
   atistirmalik: { ad: 'Atıştırmalık', w: 0.6 },
-  kahve:        { ad: 'Kahve',        w: 0.3 },
+  kahve:        { ad: 'Kahve/çay',    w: 0.3 },
 };
 
 const LABELS = {
@@ -47,10 +47,10 @@ const WEIGHTS = { film: filmWeight, food: foodWeight, steps: stepsWeight };
 const weights = user => ({ film: filmWeight(user), food: foodWeight(user), steps: stepsWeight(user) });
 
 // Profil (ayarlardan)
-const PROFILE_KEYS = ['fur', 'eyes', 'outfit', 'hat', 'face', 'neck'];
+const PROFILE_KEYS = ['fur', 'eyes', 'outfit', 'hat', 'face', 'neck', 'pose'];
 function profile(user) {
-  const p = q1('SELECT fur, eyes, outfit, hat, face, neck FROM cat_profiles WHERE user = ?', user);
-  return p || { ...Cats.DEFAULTS[user] };
+  const p = q1('SELECT fur, eyes, outfit, hat, face, neck, pose FROM cat_profiles WHERE user = ?', user);
+  return p ? { ...p, pose: p.pose || 'otur' } : { ...Cats.DEFAULTS[user] };
 }
 function setProfile(user, patch) {
   const cur = profile(user);
@@ -59,9 +59,9 @@ function setProfile(user, patch) {
     if (!(patch[k] in Cats.OPTIONS[k])) throw Object.assign(new Error(`Geçersiz ${k}: ${patch[k]}`), { status: 400 });
     cur[k] = patch[k];
   }
-  run(`INSERT INTO cat_profiles (user, fur, eyes, outfit, hat, face, neck, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'))
-       ON CONFLICT(user) DO UPDATE SET fur=excluded.fur, eyes=excluded.eyes, outfit=excluded.outfit, hat=excluded.hat, face=excluded.face, neck=excluded.neck, updated_at=excluded.updated_at`,
-    user, cur.fur, cur.eyes, cur.outfit, cur.hat, cur.face, cur.neck);
+  run(`INSERT INTO cat_profiles (user, fur, eyes, outfit, hat, face, neck, pose, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+       ON CONFLICT(user) DO UPDATE SET fur=excluded.fur, eyes=excluded.eyes, outfit=excluded.outfit, hat=excluded.hat, face=excluded.face, neck=excluded.neck, pose=excluded.pose, updated_at=excluded.updated_at`,
+    user, cur.fur, cur.eyes, cur.outfit, cur.hat, cur.face, cur.neck, cur.pose || 'otur');
   return cur;
 }
 
@@ -105,11 +105,29 @@ function autoScene(user, counter = 'film') {
   return { scene: 'normal', why: 'varsayilan' };
 }
 
-function render(user, counter = 'film', sceneKey) {
+function render(user, counter = 'film', sceneKey, extra = {}) {
   const w = WEIGHTS[counter] ? WEIGHTS[counter](user) : filmWeight(user);
   const sc = sceneKey && sceneKey in Cats.SCENES ? sceneKey : autoScene(user, counter).scene;
   const { ad, ...over } = Cats.SCENES[sc];
-  return Cats.render({ ...profile(user), ...over, fat: w.fat });
+  return Cats.render({ ...profile(user), ...over, fat: w.fat, ...extra });
 }
 
-module.exports = { Cats, FOOD_KINDS, weights, filmWeight, foodWeight, stepsWeight, profile, setProfile, setState, autoScene, render, partnerOf };
+// ---------------------------------------------------------------- SALON (koltuk + arka plan + iki kedi)
+const Room = require(path.join(__dirname, '..', '..', 'assets', 'cats', 'yasya-room.js'));
+const homeStyle = () => { const r = q1('SELECT sofa, bg, updated_by, updated_at FROM home_style WHERE id = 1'); return r || { ...Room.DEFAULT }; };
+function setHomeStyle(user, patch) {
+  const cur = homeStyle();
+  if (patch.sofa !== undefined) { if (!(patch.sofa in Room.OPTIONS.sofa)) throw Object.assign(new Error('Geçersiz koltuk'), { status: 400 }); cur.sofa = patch.sofa; }
+  if (patch.bg !== undefined) { if (!(patch.bg in Room.OPTIONS.bg)) throw Object.assign(new Error('Geçersiz arka plan'), { status: 400 }); cur.bg = patch.bg; }
+  run(`INSERT INTO home_style (id, sofa, bg, updated_by, updated_at) VALUES (1, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET sofa=excluded.sofa, bg=excluded.bg, updated_by=excluded.updated_by, updated_at=excluded.updated_at`,
+    cur.sofa, cur.bg, user, iso());
+  return homeStyle();
+}
+/** Asya solda, Yasin sağda; anim=false iken hareketsiz (widget/çizici için) */
+function renderHome({ sofa, bg, anim = true } = {}) {
+  const st = homeStyle();
+  const cat = u => ({ user: u, fat: filmWeight(u).fat, svg: render(u, 'film', null, { anim, uid: u[0] }) });
+  return Room.render({ sofa: sofa || st.sofa, bg: bg || st.bg, anim, cats: [cat('asya'), cat('yasin')] });
+}
+
+module.exports = { Cats, Room, homeStyle, setHomeStyle, renderHome, FOOD_KINDS, weights, filmWeight, foodWeight, stepsWeight, profile, setProfile, setState, autoScene, render, partnerOf };

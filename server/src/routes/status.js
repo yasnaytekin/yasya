@@ -11,6 +11,7 @@ const STATUSES = {
   uyandim:           { e: '☀️', ad: 'Uyandım',            t: n => `${n} uyandı`,             s: ['uyaniyor', 60] },
   okula_gidiyorum:   { e: '🎒', ad: 'Okula gidiyorum',    t: n => `${n} okula gidiyor`,      s: ['ders', 240] },
   okuldan_donuyorum: { e: '🏠', ad: 'Okuldan dönüyorum',  t: n => `${n} okuldan dönüyor`,    s: ['muzik', 90] },
+  eve_geldim:        { e: '🏡', ad: 'Eve/yurda geldim',   t: n => `${n} eve/yurda vardı`,    s: ['kahve_molasi', 60] },
   yemek:             { e: '🍽️', ad: 'Yemek yiyeceğim',    t: n => `${n} yemek yiyecek`,      s: ['yemek', 60] },
   film:              { e: '🎬', ad: 'Film izliyorum',     t: n => `${n} film izliyor`,       s: ['film_gecesi', 180] },
   diger:             { e: '💬', ad: 'Diğer',              t: n => `${n}`,                    s: null },

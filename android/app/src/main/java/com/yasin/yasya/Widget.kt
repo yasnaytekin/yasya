@@ -240,7 +240,7 @@ class StatusWidget : GlanceAppWidget() {
                 Tx(statusOf(s.o("status")?.o("partner")) ?: "Haber ver · ${dativeOf(Store.partner)} gider", 12.sp, W.burg)
                 Spacer(GlanceModifier.height(6.dp))
                 listOf(listOf("uyuyorum" to "Uyuyorum", "uyandim" to "Uyandım", "okula_gidiyorum" to "Okula"),
-                       listOf("okuldan_donuyorum" to "Dönüyorum", "yemek" to "Yemek", "film" to "Film")).forEach { row ->
+                       listOf("okuldan_donuyorum" to "Dönüyorum", "eve_geldim" to "Geldim", "yemek" to "Yemek")).forEach { row ->
                     Row(GlanceModifier.fillMaxWidth().padding(bottom = 6.dp)) {
                         row.forEachIndexed { i, (k, t) ->
                             if (i > 0) Spacer(GlanceModifier.width(6.dp))
@@ -394,7 +394,7 @@ class FoodWidget : GlanceAppWidget() {
             Row(GlanceModifier.fillMaxSize().background(W.paper).cornerRadius(22.dp).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(GlanceModifier.width(66.dp), horizontalAlignment = Alignment.CenterHorizontally) { CatPic(img, 56.dp); Tx("Ne yedin?", 11.sp, center = true) }
                 Column(GlanceModifier.defaultWeight()) {
-                    listOf(listOf("ev" to "Ev", "disarida" to "Dışarıda", "siparis" to "Sipariş"), listOf("tatli" to "Tatlı", "atistirmalik" to "Atıştır", "kahve" to "Kahve")).forEach { row ->
+                    listOf(listOf("ev" to "Evde", "disarida" to "Dışarıda", "siparis" to "Sipariş"), listOf("tatli" to "Tatlı", "atistirmalik" to "Atıştır", "kahve" to "Çay")).forEach { row ->
                         Row(GlanceModifier.fillMaxWidth().padding(bottom = 6.dp)) {
                             row.forEachIndexed { i, (k, t) ->
                                 if (i > 0) Spacer(GlanceModifier.width(6.dp))

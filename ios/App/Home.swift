@@ -265,20 +265,8 @@ struct SofaCard: View {
             let w = g.size.width
             ZStack(alignment: .topLeading) {
                 Color.sage
-                Color(hex: 0xD3DEC2).frame(height: 38).frame(maxHeight: .infinity, alignment: .bottom)
-                // kanepe
-                Group {
-                    UnevenRoundedRectangle(topLeadingRadius: 30, bottomLeadingRadius: 10, bottomTrailingRadius: 10, topTrailingRadius: 30)
-                        .fill(Color.burg).frame(width: w - 52, height: 96).position(x: w / 2, y: 212 - 34 - 48)
-                    RoundedRectangle(cornerRadius: 16).fill(Color(hex: 0xA7445C)).frame(width: w - 28, height: 42).position(x: w / 2, y: 212 - 22 - 21)
-                    RoundedRectangle(cornerRadius: 16).fill(Color(hex: 0x742238)).frame(width: 32, height: 74).position(x: 22, y: 212 - 22 - 37)
-                    RoundedRectangle(cornerRadius: 16).fill(Color(hex: 0x742238)).frame(width: 32, height: 74).position(x: w - 22, y: 212 - 22 - 37)
-                    RoundedRectangle(cornerRadius: 2).fill(Color.brown).frame(width: 8, height: 12).position(x: 34, y: 212 - 18)
-                    RoundedRectangle(cornerRadius: 2).fill(Color.brown).frame(width: 8, height: 12).position(x: w - 34, y: 212 - 18)
-                }
-                // kediler
-                CatImage(key: "asya-film", height: 137).frame(width: 132).position(x: 40 + 66, y: 212 - 44 - 68)
-                CatImage(key: "yasin-film", height: 137).frame(width: 132).position(x: w - 40 - 66, y: 212 - 44 - 68)
+                // salon: arka plan, koltuk ve hareketli kediler (sunucudan)
+                HomeSceneView().frame(width: w, height: 212)
                 // mesafe
                 Path { p in p.move(to: CGPoint(x: w * 0.31, y: 58)); p.addQuadCurve(to: CGPoint(x: w * 0.69, y: 58), control: CGPoint(x: w / 2, y: 96)) }
                     .stroke(Color.ink, style: StrokeStyle(lineWidth: 2, dash: [5, 5]))
@@ -307,8 +295,10 @@ struct SofaCard: View {
                     .offset(x: 14, y: 12)
                 }
                 // isimler
-                Text("Asya · \(label("asya"))").font(.pop(11, .bold)).foregroundStyle(Color.darkLeaf).position(x: 62, y: 212 - 10)
-                Text("Yasin · \(label("yasin"))").font(.pop(11, .bold)).foregroundStyle(Color.darkLeaf).position(x: w - 62, y: 212 - 10)
+                Text("Asya · \(label("asya"))").font(.pop(10, .bold)).foregroundStyle(Color.ink)
+                    .padding(.horizontal, 8).padding(.vertical, 2).background(.white.opacity(0.85), in: Capsule()).position(x: 62, y: 212 - 12)
+                Text("Yasin · \(label("yasin"))").font(.pop(10, .bold)).foregroundStyle(Color.ink)
+                    .padding(.horizontal, 8).padding(.vertical, 2).background(.white.opacity(0.85), in: Capsule()).position(x: w - 62, y: 212 - 12)
             }
         }
         .frame(height: 212)

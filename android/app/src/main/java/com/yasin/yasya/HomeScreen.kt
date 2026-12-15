@@ -69,7 +69,7 @@ fun daysSinceMet() = ChronoUnit.DAYS.between(LocalDate.of(2026, 8, 1), LocalDate
 val POKES = listOf("durt" to "Dürt", "op" to "Öp", "saril" to "Sarıl", "ozledim" to "Özledim", "aciktim" to "Acıktım", "seviyorum" to "Seni seviyorum")
 val STATUSES = listOf(
     Triple("uyuyorum", "Uyuyorum", Icons.Outlined.Bedtime), Triple("uyandim", "Uyandım", Icons.Outlined.WbSunny),
-    Triple("okula_gidiyorum", "Okula gidiyorum", Icons.Outlined.MenuBook), Triple("okuldan_donuyorum", "Okuldan dönüyorum", Icons.Outlined.Home),
+    Triple("okula_gidiyorum", "Okula gidiyorum", Icons.Outlined.MenuBook), Triple("okuldan_donuyorum", "Okuldan dönüyorum", Icons.Outlined.DirectionsWalk), Triple("eve_geldim", "Eve/yurda geldim", Icons.Outlined.Home),
     Triple("yemek", "Yemek yiyeceğim", Icons.Outlined.Restaurant), Triple("film", "Film izliyorum", Icons.Outlined.Movie),
     Triple("diger", "Diğer", Icons.Outlined.Edit),
 )
@@ -111,11 +111,9 @@ val STATUSES = listOf(
             }
         }
         // kanepe
-        Box(Modifier.padding(top = 16.dp).fillMaxWidth().height(200.dp).clip(RoundedCornerShape(26.dp)).background(C.sage)) {
-            Box(Modifier.align(Alignment.BottomCenter).padding(horizontal = 14.dp, vertical = 30.dp).fillMaxWidth().height(80.dp).clip(RoundedCornerShape(28.dp)).background(C.burg))
-            Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 54.dp), horizontalArrangement = Arrangement.spacedBy(30.dp)) {
-                CatImage("asya-film", 120.dp); CatImage("yasin-film", 120.dp)
-            }
+        Box(Modifier.padding(top = 16.dp).fillMaxWidth().height(206.dp).clip(RoundedCornerShape(26.dp)).background(C.sage)) {
+            // salon: arka plan, koltuk ve hareketli kediler (sunucudan)
+            HomeScene(Modifier.fillMaxSize())
             // aradaki mesafe (iOS'taki gibi kesik çizgili kavis + etiket)
             val dist = s?.o("location")?.o("distance")
             androidx.compose.foundation.Canvas(Modifier.align(Alignment.TopCenter).padding(top = 40.dp).fillMaxWidth(0.42f).height(34.dp)) {
@@ -141,10 +139,12 @@ val STATUSES = listOf(
                 T(statusLine(ps), 12, FontWeight.Bold, Color.White, Modifier.align(Alignment.TopCenter).padding(top = 10.dp)
                     .clip(RoundedCornerShape(50)).background(C.ink).padding(horizontal = 12.dp, vertical = 5.dp), maxLines = 1)
             }
-            Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 22.dp, vertical = 6.dp)) {
-                T("Asya · " + (s?.o("cats")?.o("asya")?.o("weights")?.o("film")?.str("label") ?: ""), 12, FontWeight.Bold, C.darkLeaf)
-                Spacer(Modifier.weight(1f))
-                T("Yasin · " + (s?.o("cats")?.o("yasin")?.o("weights")?.o("film")?.str("label") ?: ""), 12, FontWeight.Bold, C.darkLeaf)
+            Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+                listOf("asya", "yasin").forEachIndexed { i, u ->
+                    if (i == 1) Spacer(Modifier.weight(1f))
+                    T("${nameOf(u)} · " + (s?.o("cats")?.o(u)?.o("weights")?.o("film")?.str("label") ?: ""), 11, FontWeight.Bold, C.ink,
+                        Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.85f)).padding(horizontal = 8.dp, vertical = 2.dp), maxLines = 1)
+                }
             }
         }
         // dürtme
@@ -198,7 +198,7 @@ fun sendStatus(kind: String, text: String?) {
 
 fun statusLine(st: org.json.JSONObject): String {
     val n = nameOf(st.str("user"))
-    val verb = mapOf("uyuyorum" to "uyuyor", "uyandim" to "uyandı", "okula_gidiyorum" to "okula gidiyor", "okuldan_donuyorum" to "okuldan dönüyor",
+    val verb = mapOf("uyuyorum" to "uyuyor", "uyandim" to "uyandı", "okula_gidiyorum" to "okula gidiyor", "okuldan_donuyorum" to "okuldan dönüyor", "eve_geldim" to "eve/yurda vardı",
         "yemek" to "yemek yiyecek", "film" to "film izliyor")[st.str("kind")]
     val d = st.str("district")?.let { " · $it" } ?: ""
     return if (verb == null) "$n: ${st.str("text") ?: ""}$d" else "$n $verb$d"

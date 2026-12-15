@@ -7,7 +7,7 @@ const cats = require('../cats');
 const pet = require('../pet');
 const { locView, distanceView } = require('./life');
 const { POKES } = require('./social');
-const { refreshWidgets } = require('../push');
+const { refreshWidgets, notify } = require('../push');
 
 const REASONS = {
   asya_sevdi: 'Asya 4+ verdi', yasin_sevdi: 'Yasin 4+ verdi', watchlist_asya: "Asya'nın listesinde", watchlist_yasin: "Yasin'in listesinde",
@@ -39,17 +39,21 @@ function randomReview(of) {
              LEFT JOIN lb_film_meta m ON m.slug = r.slug WHERE r.user = ? AND LENGTH(r.text) BETWEEN 8 AND 220 ORDER BY RANDOM() LIMIT 1`, of);
 }
 
-// Günün filmi: gün boyunca aynı kalır (tarih tohumlu seçim), widget'ta 'Yarın yeni öneri'
-function todayFilm(day = dayOf()) {
-  const rows = q(`SELECT * FROM v_tonight_pool WHERE runtime IS NULL OR runtime <= 150 ORDER BY slug`);
+// Günün filmi: kişiye özel, gün boyunca aynı kalır (tarih tohumlu seçim), widget'ta 'Yarın yeni öneri'.
+// Bakan kişinin izlediği filmler hiç gelmez: Yasin'e Asya'nın sevip onun izlemediği, Asya'ya Yasin'inki önerilir.
+function todayFilm(user, day = dayOf()) {
+  const rows = q(`SELECT * FROM v_tonight_pool WHERE (runtime IS NULL OR runtime <= 150)
+                    AND slug NOT IN (SELECT slug FROM lb_ratings WHERE user = ?) AND slug NOT IN (SELECT slug FROM lb_diary WHERE user = ?)
+                    AND reasons NOT LIKE ? ORDER BY slug`, user, user, `%${user}_sevdi%`);
   if (!rows.length) return null;
-  let h = 2166136261; for (const c of 'yasya' + day) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; }
-  const w = r => (/sevdi/.test(r.reasons) ? 4 : 0) + (/watchlist/.test(r.reasons) ? 3 : 0) + 1;
+  let h = 2166136261; for (const c of 'yasya' + user + day) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; }
+  // karşı tarafın sevdiği ve senin izleme listendekiler öne çıkar
+  const w = r => (r.reasons.includes(`${partnerOf(user)}_sevdi`) ? 5 : 0) + (r.reasons.includes(`watchlist_${user}`) ? 3 : /watchlist/.test(r.reasons) ? 2 : 0) + 1;
   let t = (h / 4294967296) * rows.reduce((s, r) => s + w(r), 0);
   const pick = rows.find(r => (t -= w(r)) <= 0) || rows[0];
   return { ...pick, title: pick.name.replace(/\s*\(\d{4}\)$/, ''), reasons: prettyReasons(pick.reasons), day };
 }
-add('GET', '/films/today', () => todayFilm() || fail(404, 'Havuz boş'));
+add('GET', '/films/today', ({ user }) => todayFilm(user) || fail(404, 'Havuz boş'));
 add('GET', '/films/tonight', ({ query }) => tonight(query.max ? +query.max : null) || fail(404, 'Havuz boş'));
 add('GET', '/films/crossover', ({ user }) => crossover(user));
 add('GET', '/films/last-night', () => lastNight());
@@ -67,8 +71,21 @@ add('GET', '/cats/:who', ({ params }) => {
 add('GET', '/cats/:who/:file', ({ params, query }) => {
   const m = params.file.match(/^(film|food|steps)\.svg$/);
   if (!USERS.includes(params.who) || !m) fail(404, 'Resim yok');
-  return raw(cats.render(params.who, m[1], query.scene), { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' });
+  return raw(cats.render(params.who, m[1], query.scene, query.anim === '1' ? { anim: true, uid: 'p' } : {}), { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' });
 });
+// Salon: ortak koltuk ve arka plan
+add('GET', '/home/options', () => cats.Room.OPTIONS, { auth: false });
+add('GET', '/home/style', () => cats.homeStyle());
+add('PUT', '/home/style', async ({ user, body }) => {
+  const before = cats.homeStyle();
+  const st = cats.setHomeStyle(user, body || {});
+  const changed = st.sofa !== before.sofa ? `Yeni koltuk: ${cats.Room.OPTIONS.sofa[st.sofa]}` : st.bg !== before.bg ? `Yeni arka plan: ${cats.Room.OPTIONS.bg[st.bg]}` : null;
+  if (changed) await notify(partnerOf(user), { title: `${NAME[user]} salonu değiştirdi`, body: changed, data: { type: 'home' }, sound: false });
+  await refreshWidgets(USERS);
+  return st;
+});
+// /home/scene.svg?anim=0&sofa=bulut&bg=gece (önizleme için sofa/bg verilebilir)
+add('GET', '/home/scene.svg', ({ query }) => raw(cats.renderHome({ sofa: query.sofa, bg: query.bg, anim: query.anim !== '0' }), { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' }));
 add('PUT', '/cats/me/profile', async ({ user, body }) => { const p = cats.setProfile(user, body); await refreshWidgets(USERS); return p; });
 add('POST', '/cats/me/state', async ({ user, body }) => {
   const minutes = Math.min(24 * 60, Math.max(1, +body.minutes || 120));
@@ -97,10 +114,11 @@ add('GET', '/widgets/summary', ({ user }) => {
     steps: { today: stepsToday, leader: stepsToday.asya === stepsToday.yasin ? null : stepsToday.asya > stepsToday.yasin ? 'asya' : 'yasin' },
     food: { today: foodToday },
     pet: { ...pet.view(), image: '/pet.svg' },
+    home: { ...cats.homeStyle(), image: '/home/scene.svg' },
     places: { next: nextPlace, count: q1(`SELECT COUNT(*) n FROM places WHERE status = 'gidilecek'`).n },
     photos: require('./together').dayView(dayOf(), user),
     status: { me: require('./status').statusView(user), partner: require('./status').statusView(partner) },
-    films: { lastNight: lastNight(), crossover: crossover(user).slice(0, 4), race: race(), tonight: tonight(150), today: todayFilm(), review: randomReview(partner) },
+    films: { lastNight: lastNight(), crossover: crossover(user).slice(0, 4), race: race(), tonight: tonight(150), today: todayFilm(user), review: randomReview(partner) },
   };
 });
 

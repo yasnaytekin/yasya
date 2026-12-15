@@ -67,6 +67,8 @@
     kizgin: 'Kızgın', uzgun: 'Üzgün', agliyor: 'Ağlıyor', goz_kirp: 'Göz kırpıyor', odakli: 'Odaklı',
     yorgun: 'Yorgun', ac: 'Aç',
   };
+  // Pozlar: kolların duruşu (ana sayfada hareketli)
+  const POSES = { otur: 'Oturuyor', selam: 'El sallıyor', kucak: 'Sarılmak istiyor', kalp: 'Kalp yapıyor', esne: 'Gerinip esniyor', zipla: 'Zıplıyor' };
   const EFFECTS = {
     yok: 'Yok', zzz: 'Zzz', kalpler: 'Kalpler', konfeti: 'Konfeti', notalar: 'Notalar', ter: 'Ter damlası',
     ampul: 'Ampul', soru: 'Soru işareti', unlem: 'Ünlem', parilti: 'Parıltı', kar: 'Kar',
@@ -90,23 +92,23 @@
     ac:            { ad: 'Acıktı',          prop: 'mama', expr: 'ac', effect: 'unlem' },
     yemek:         { ad: 'Yemek yiyor',     prop: 'pizza', expr: 'cok_mutlu' },
     asci:          { ad: 'Mutfakta',        outfit: 'onluk', hat: 'asci', expr: 'goz_kirp', effect: 'parilti' },
-    ozledim:       { ad: 'Özledim',         prop: 'kalp', expr: 'asik', effect: 'kalpler' },
+    ozledim:       { ad: 'Özledim',         pose: 'kucak', expr: 'asik', effect: 'kalpler' },
     mesaj:         { ad: 'Mesaj atıyor',    prop: 'telefon', expr: 'mutlu', effect: 'kalpler' },
-    kutlama:       { ad: 'Kutlama',         hat: 'parti', prop: 'balon', expr: 'cok_mutlu', effect: 'konfeti' },
+    kutlama:       { ad: 'Kutlama',         hat: 'parti', prop: 'balon', pose: 'zipla', expr: 'cok_mutlu', effect: 'konfeti' },
     dogum_gunu:    { ad: 'Doğum günü',      hat: 'parti', prop: 'kutu', expr: 'cok_mutlu', effect: 'konfeti' },
     muzik:         { ad: 'Müzik dinliyor',  hat: 'kulaklik', expr: 'goz_kirp', effect: 'notalar' },
     kizgin:        { ad: 'Kızgın',          expr: 'kizgin' },
     kuskun:        { ad: 'Küskün',          expr: 'uzgun' },
     saskin:        { ad: 'Şaşkın',          expr: 'saskin', effect: 'unlem' },
     yilbasi:       { ad: 'Yılbaşı',         outfit: 'yilbasi', hat: 'noel', prop: 'kutu', expr: 'cok_mutlu', effect: 'kar' },
-    kral:          { ad: 'Yarışı önde',     hat: 'tac', expr: 'goz_kirp', effect: 'parilti' },
+    kral:          { ad: 'Yarışı önde',     hat: 'tac', pose: 'selam', expr: 'goz_kirp', effect: 'parilti' },
     bahar:         { ad: 'Bahar',           hat: 'cicek', expr: 'mutlu', effect: 'parilti' },
     yagmur:        { ad: 'Yağmurlu gün',    outfit: 'yagmurluk', expr: 'uzgun' },
   };
 
   const DEFAULTS = {
-    yasin: { fur: 'sarman', eyes: 'kehribar',  outfit: 'film_kapusonlu', hat: 'yok', face: 'yok', neck: 'yok' },
-    asya:  { fur: 'smokin', eyes: 'sariyesil', outfit: 'misir_kazak',    hat: 'yok', face: 'yok', neck: 'yok' },
+    yasin: { fur: 'sarman', eyes: 'kehribar',  outfit: 'film_kapusonlu', hat: 'yok', face: 'yok', neck: 'yok', pose: 'otur' },
+    asya:  { fur: 'smokin', eyes: 'sariyesil', outfit: 'misir_kazak',    hat: 'yok', face: 'yok', neck: 'yok', pose: 'otur' },
   };
 
   // ---------------------------------------------------------------- SEVİYELER
@@ -140,7 +142,9 @@
 
   // ---------------------------------------------------------------- ÇİZİM
   function render(opts = {}) {
-    const o = Object.assign({ fur: 'sarman', eyes: null, outfit: 'yok', hat: 'yok', face: 'yok', neck: 'yok', prop: 'yok', expr: 'mutlu', effect: 'yok', fat: 0, bg: null }, opts);
+    const o = Object.assign({ fur: 'sarman', eyes: null, outfit: 'yok', hat: 'yok', face: 'yok', neck: 'yok', prop: 'yok', expr: 'mutlu', effect: 'yok', fat: 0, bg: null, pose: 'otur', anim: false, uid: 'k' }, opts);
+    if (!(o.pose in POSES)) o.pose = 'otur';
+    if (o.pose === 'esne' && o.expr === 'mutlu') o.expr = 'uykulu';
     const F = FURS[o.fur] || FURS.sarman;
     const E = EYES[o.eyes || F.eye] || EYES.kehribar;
     const O = OUTFITS[o.outfit] || OUTFITS.yok;
@@ -154,13 +158,20 @@
     const hT = hy - hry, ey = hy + 2, my = hy + 20, nY = hy + hry - 3;
     const floorY = cy + by + 14;
     const holding = HOLD.has(o.prop);
+    const pose = holding ? 'otur' : o.pose;
+    const U = o.uid;   // aynı sayfada iki kedi olunca id çakışmasın
     const sleeve = O.c && !O.noSleeve ? O.c : F.fur;
 
     let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-20 -30 270 280">`;
+    // hacim: üstten ışık, alttan gölge (düz "boya" görüntüsü yerine)
+    s += `<defs><radialGradient id="${U}hl" cx="38%" cy="28%" r="75%"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".12"/></radialGradient></defs>`;
+    if (o.anim) s += animStyle(pose);
+    s += `<g class="cat">`;
     if (o.bg) s += `<rect x="-20" y="-30" width="270" height="280" rx="36" fill="${o.bg}"/>`;
     s += `<ellipse cx="110" cy="${r1(floorY + 6)}" rx="${r1(bx + 12)}" ry="6" fill="rgba(0,0,0,.08)"/>`;
 
     // kuyruk
+    s += `<g class="tail">`;
     const tx = 110 + bx;
     const tailC = F.pattern === 'point' ? F.point : F.pattern === 'van' ? F.p1 : F.pattern === 'calico' ? F.p2 : F.fur;
     const tailD = `M${r1(tx - 8)} ${cy + 20} Q${r1(tx + 40)} ${cy} ${r1(tx + 26)} ${cy - 44}`;
@@ -171,6 +182,7 @@
       s += `<path d="M${r1(tx + 28)} ${cy - 8} l10 -4 M${r1(tx + 31)} ${cy - 24} l10 -2" stroke="${sc}" stroke-width="4" stroke-linecap="round"/>`;
     }
     if (F.pattern === 'tuxedo') s += `<circle cx="${r1(tx + 26)}" cy="${cy - 44}" r="6.5" fill="#fff"/>`;
+    s += `</g>`;
 
     // gövde
     s += `<ellipse cx="110" cy="${cy + 18}" rx="${r1(bx)}" ry="${r1(by)}" fill="${F.fur}"${st}/>`;
@@ -192,6 +204,7 @@
 
     // kıyafet
     if (O.c) s += outfit(O, bx, by, cy, f);
+    s += `<ellipse cx="110" cy="${cy + 18}" rx="${r1(bx)}" ry="${r1(by)}" fill="url(#${U}hl)"/>`;
 
     // kollar
     const armRest = side => {
@@ -200,7 +213,33 @@
         (O.c && !O.noSleeve ? `<ellipse cx="${r1(x + side * 2)}" cy="${r1(cy + 26 + 6 * f)}" rx="${r1(9 + 4 * f)}" ry="3.5" fill="${O.d}" opacity=".55"/>` : '') +
         `<circle cx="${r1(px)}" cy="${r1(cy + 32 + 7 * f)}" r="${r1(9.5 + 2.5 * f)}" fill="${pawC}"${st}/>`;
     };
-    if (!holding) s += armRest(-1) + armRest(1);
+    // kaldırılmış kol: omuzdan yukarı-dışarı uzanan yuvarlak kol + pati (ang: dikeyden derece, dışa doğru)
+    const armUp = (side, ang, len = 34) => {
+      const sx = 110 + side * (bx - 14), sy = cy + 4;
+      const a = ang * Math.PI / 180, ex = sx + side * Math.sin(a) * len, ey2 = sy - Math.cos(a) * len;
+      const w = r1(19 + 6 * f);
+      const cuff = O.c && !O.noSleeve ? `<circle cx="${r1(sx + side * Math.sin(a) * (len - 8))}" cy="${r1(sy - Math.cos(a) * (len - 8))}" r="${r1(w / 2)}" fill="${O.d}" opacity=".35"/>` : '';
+      const outl = F.outline && !(O.c && !O.noSleeve) ? `<path d="M${r1(sx)} ${r1(sy)} L${r1(ex)} ${r1(ey2)}" stroke="#E2DACD" stroke-width="${r1(+w + 3)}" stroke-linecap="round"/>` : '';
+      return `<g class="${side < 0 ? 'armL' : 'armR'}">${outl}<path d="M${r1(sx)} ${r1(sy)} L${r1(ex)} ${r1(ey2)}" stroke="${sleeve}" stroke-width="${w}" stroke-linecap="round"/>${cuff}` +
+        `<circle cx="${r1(ex)}" cy="${r1(ey2)}" r="${r1(10 + 2.5 * f)}" fill="${pawC}"${st}/><path d="M${r1(ex - 4)} ${r1(ey2 - 7)} v4 M${r1(ex)} ${r1(ey2 - 8)} v4 M${r1(ex + 4)} ${r1(ey2 - 7)} v4" stroke="rgba(0,0,0,.18)" stroke-width="1.4" stroke-linecap="round"/></g>`;
+    };
+    const rest = side => `<g class="${side < 0 ? 'armL' : 'armR'}">${armRest(side)}</g>`;
+    let poseFx = '';
+    if (!holding) {
+      switch (pose) {
+        case 'selam': s += rest(-1) + armUp(1, 38); break;
+        case 'kucak': s += armUp(-1, 58) + armUp(1, 58); break;
+        case 'esne': s += armUp(-1, 14, 40) + armUp(1, 14, 40); break;
+        case 'zipla': s += armUp(-1, 70, 30) + armUp(1, 70, 30); break;
+        case 'kalp':
+          // iki pati göğüste birleşir, önünde kalp
+          for (const side of [-1, 1]) s += `<g class="${side < 0 ? 'armL' : 'armR'}"><path d="M${r1(110 + side * (bx - 16))} ${cy - 2} Q${r1(110 + side * (bx - 8))} ${cy + 20} ${110 + side * 14} ${cy + 14}" fill="none" stroke="${sleeve}" stroke-width="${r1(19 + 6 * f)}" stroke-linecap="round"/></g>`;
+          poseFx = `<circle cx="${110 - 16}" cy="${cy + 16}" r="${r1(9.5 + 2.5 * f)}" fill="${pawC}"${st}/><circle cx="${110 + 16}" cy="${cy + 16}" r="${r1(9.5 + 2.5 * f)}" fill="${pawC}"${st}/>` +
+            `<g class="heartfx">${heart(110, cy - 8, 19, '#E24B5A', 'stroke="#B23246" stroke-width="2"')}<path d="M97 ${cy - 2} q0 -8 8 -10" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".6"/></g>`;
+          break;
+        default: s += rest(-1) + rest(1);
+      }
+    }
     else {
       for (const side of [-1, 1]) s += `<path d="M${r1(110 + side * (bx - 16))} ${cy - 2} Q${r1(110 + side * (bx - 6))} ${cy + 22} ${110 + side * 30} ${cy + 22}" fill="none" stroke="${sleeve}" stroke-width="${r1(19 + 6 * f)}" stroke-linecap="round"/>`;
     }
@@ -210,9 +249,17 @@
     // eşya
     if (o.prop !== 'yok') { const pr = prop(o.prop, 110, cy + 18, { bx, floorY, hy, cy }); s += holding ? `<g transform="translate(110 ${cy + 18}) scale(1.32) translate(-110 ${-(cy + 18)})">${pr}</g>` : pr; }
     if (holding) s += `<circle cx="80" cy="${cy + 22}" r="10" fill="${pawC}"${st}/><circle cx="140" cy="${cy + 22}" r="10" fill="${pawC}"${st}/>`;
+    s += poseFx;
 
+    s += `<g class="head">`;
     // kapüşon (kafanın arkasında)
-    if (O.hood) s += `<path d="M${r1(110 - hr - 6)} ${r1(hy + 14)} Q${r1(110 - hr - 10)} ${r1(hy - hry - 2)} 110 ${r1(hy - hry - 6)} Q${r1(110 + hr + 10)} ${r1(hy - hry - 2)} ${r1(110 + hr + 6)} ${r1(hy + 14)} Q110 ${r1(hy + hry + 18)} ${r1(110 - hr - 6)} ${r1(hy + 14)} Z" fill="${O.c}" stroke="${O.d}" stroke-width="3"/>`;
+    // kapüşon: başın arkasında yumuşak bir kumaş; başın kenarında iç gölge, dışta ince dikiş
+    if (O.hood) {
+      const hood = `M${r1(110 - hr - 7)} ${r1(hy + 16)} Q${r1(110 - hr - 11)} ${r1(hy - hry - 2)} 110 ${r1(hy - hry - 8)} Q${r1(110 + hr + 11)} ${r1(hy - hry - 2)} ${r1(110 + hr + 7)} ${r1(hy + 16)} Q110 ${r1(hy + hry + 20)} ${r1(110 - hr - 7)} ${r1(hy + 16)} Z`;
+      s += `<path d="${hood}" fill="${O.c}"/><path d="${hood}" fill="url(#${U}hl)"/>`;
+      s += `<ellipse cx="110" cy="${r1(hy + 1)}" rx="${r1(hr + 3)}" ry="${r1(hry + 3)}" fill="${O.d}" opacity=".45"/>`;
+      s += `<path d="${hood}" fill="none" stroke="${O.d}" stroke-width="1.4" stroke-dasharray="3 3" opacity=".7" transform="translate(110 ${r1(hy + 4)}) scale(.94) translate(-110 ${r1(-hy - 4)})"/>`;
+    }
 
     // kulaklar
     const earC = F.pattern === 'point' ? F.point : F.fur;
@@ -226,6 +273,7 @@
     // kafa
     s += `<ellipse cx="110" cy="${r1(hy)}" rx="${r1(hr)}" ry="${r1(hry)}" fill="${F.fur}"${st}/>`;
     s += headPattern(F, hy, hr, hry);
+    s += `<ellipse cx="110" cy="${r1(hy)}" rx="${r1(hr)}" ry="${r1(hry)}" fill="url(#${U}hl)"/>`;
 
     // yüz
     s += face(o.expr, F, E, ey, my, hy, dark, ink);
@@ -234,12 +282,39 @@
     if (o.face !== 'yok') s += faceAcc(o.face, ey);
     // şapka
     if (o.hat !== 'yok') s += hat(o.hat, hT, hr, hy);
+    s += `</g>`;
     // boyun
     if (o.neck !== 'yok') s += neckAcc(o.neck, nY, hr);
     // efekt
     if (o.effect !== 'yok') s += effect(o.effect, hy, hT, hr);
 
-    return s + `</svg>`;
+    return s + `</g></svg>`;
+  }
+
+  // Hareketler: nefes, kuyruk, kafa, göz kırpma ve pozun kendi hareketi (CSS, WebView'de oynar)
+  function animStyle(pose) {
+    const extra = {
+      selam: `.armR{animation:wave 1.1s ease-in-out infinite;transform-origin:15% 85%}@keyframes wave{0%,100%{transform:rotate(-8deg)}50%{transform:rotate(22deg)}}`,
+      kucak: `.armL{animation:hugL 2.4s ease-in-out infinite;transform-origin:85% 85%}.armR{animation:hugR 2.4s ease-in-out infinite;transform-origin:15% 85%}@keyframes hugL{0%,100%{transform:rotate(0)}50%{transform:rotate(-12deg)}}@keyframes hugR{0%,100%{transform:rotate(0)}50%{transform:rotate(12deg)}}`,
+      kalp: `.heartfx{animation:beat 1.2s ease-in-out infinite;transform-origin:50% 50%}@keyframes beat{0%,100%{transform:scale(1)}15%{transform:scale(1.18)}30%{transform:scale(1)}45%{transform:scale(1.12)}}`,
+      esne: `.armL,.armR{animation:stretch 3.2s ease-in-out infinite}.armL{transform-origin:85% 90%}.armR{transform-origin:15% 90%}@keyframes stretch{0%,100%{transform:rotate(0)}50%{transform:rotate(0) translateY(-4px)}}`,
+      zipla: `.cat{animation:jump 1.4s cubic-bezier(.3,0,.4,1) infinite!important;transform-origin:50% 100%}@keyframes jump{0%,100%{transform:translateY(0) scale(1,1)}10%{transform:translateY(0) scale(1.06,.93)}40%{transform:translateY(-26px) scale(.97,1.04)}60%{transform:translateY(-26px)}88%{transform:translateY(0) scale(1.05,.95)}}`,
+    }[pose] || '';
+    return `<style>
+.cat{transform-box:fill-box;animation:breathe 3.6s ease-in-out infinite;transform-origin:50% 100%}
+.cat *{transform-box:fill-box}
+.tail{animation:tail 2.8s ease-in-out infinite;transform-origin:0% 100%}
+.head{animation:tilt 7s ease-in-out infinite;transform-origin:50% 95%}
+.eyes{animation:blink 5.2s infinite;transform-origin:50% 50%}
+.hop .cat{animation:hop .7s cubic-bezier(.3,0,.4,1) 1!important}
+@keyframes breathe{0%,100%{transform:scale(1,1)}50%{transform:scale(1.012,1.022)}}
+@keyframes tail{0%,100%{transform:rotate(-7deg)}50%{transform:rotate(9deg)}}
+@keyframes tilt{0%,62%,100%{transform:rotate(0)}70%,86%{transform:rotate(-5deg)}}
+@keyframes blink{0%,94%,100%{transform:scaleY(1)}96%{transform:scaleY(.08)}}
+@keyframes hop{0%{transform:translateY(0)}35%{transform:translateY(-22px) scale(.98,1.03)}70%{transform:translateY(0) scale(1.04,.96)}100%{transform:none}}
+${extra}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>`;
   }
 
   // Kıyafet: gövde elipsine kırpılır, boy ve desenler kiloyla büyür
@@ -372,7 +447,8 @@
       ? `<path d="M82 ${r1(ey - 15)} L100 ${r1(ey - 9)} M138 ${r1(ey - 15)} L120 ${r1(ey - 9)}" stroke="${browC}" stroke-width="3.2" stroke-linecap="round"/>`
       : `<path d="M83 ${r1(ey - 10)} L99 ${r1(ey - 15)} M137 ${r1(ey - 10)} L121 ${r1(ey - 15)}" stroke="${browC}" stroke-width="2.6" stroke-linecap="round"/>`;
 
-    // gözler
+    // gözler (açık gözler kırpılabilsin diye grupta)
+    s += `<g class="eyes">`;
     switch (expr) {
       case 'cok_mutlu': s += arcUp(L) + arcUp(R); break;
       case 'uyuyor': s += arcDown(L) + arcDown(R); break;
@@ -390,6 +466,7 @@
     }
     if (expr === 'agliyor') s += `<path d="M${L - 2} ${r1(ey + 10)} q-3 10 0 18 q3 -8 0 -18 Z M${R + 2} ${r1(ey + 10)} q-3 10 0 18 q3 -8 0 -18 Z" fill="#7CC4F2"/><ellipse cx="${L - 4}" cy="${r1(ey + 12)}" rx="5" ry="2.5" fill="#7CC4F2" opacity=".8"/><ellipse cx="${R + 4}" cy="${r1(ey + 12)}" rx="5" ry="2.5" fill="#7CC4F2" opacity=".8"/>`;
 
+    s += `</g>`;
     // yanak
     s += blush(expr === 'asik' || expr === 'cok_mutlu' ? 0.85 : 0.55, expr === 'asik');
     // burun
@@ -587,8 +664,8 @@
   const label = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'string' ? v : v.ad]));
   const OPTIONS = {
     fur: label(FURS), eyes: label(EYES), outfit: label(OUTFITS), hat: HATS, face: FACES, neck: NECKS,
-    prop: PROPS, expr: EXPRS, effect: EFFECTS, scene: label(SCENES),
+    prop: PROPS, expr: EXPRS, effect: EFFECTS, scene: label(SCENES), pose: POSES,
   };
 
-  return { render, scene, fatFromFilms, LEVELS, DEFAULTS, OPTIONS, FURS, EYES, OUTFITS, SCENES };
+  return { render, scene, fatFromFilms, LEVELS, DEFAULTS, OPTIONS, FURS, EYES, OUTFITS, SCENES, POSES };
 });

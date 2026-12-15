@@ -168,7 +168,10 @@ struct WardrobeView: View {
     @State private var saving = false
     @State private var sounds = Sound.enabled
 
-    let tabs: [(String, String)] = [("fur", "Kürk"), ("eyes", "Göz"), ("outfit", "Kıyafet"), ("hat", "Şapka"), ("neck", "Aksesuar"), ("face", "Gözlük")]
+    @State private var homeOpts: CatOptions = [:]
+    @State private var home: HomeStyle?
+    let tabs: [(String, String)] = [("fur", "Kürk"), ("eyes", "Göz"), ("outfit", "Kıyafet"), ("hat", "Şapka"), ("neck", "Aksesuar"), ("face", "Gözlük"), ("pose", "Poz"), ("sofa", "Koltuk"), ("bg", "Arka plan")]
+    var isHome: Bool { tab == "sofa" || tab == "bg" }
 
     var body: some View {
         ScrollView {
@@ -178,6 +181,16 @@ struct WardrobeView: View {
                     Spacer()
                     Text("\(m.name(m.me)) · \(options["fur"]?[profile?.fur ?? ""] ?? "")").font(.pop(12, .bold)).foregroundStyle(Color.burg)
                 }
+                if isHome {
+                    // salonun önizlemesi (ikinizin ortak koltuğu ve arka planı)
+                    ZStack {
+                        HomeSceneView(sofa: home?.sofa, bg: home?.bg)
+                        if saving { ProgressView().tint(.burg) }
+                    }
+                    .frame(height: 200).frame(maxWidth: .infinity)
+                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    Text("Salon ikinizin ortak alanı: biriniz değiştirince ikinizde de değişir.").font(.pop(11)).foregroundStyle(Color.mute)
+                } else {
                 ZStack {
                     Ellipse().fill(Color.sage)
                     SVGView(svg: svg).frame(width: 176, height: 182).padding(.top, 8)
@@ -186,25 +199,30 @@ struct WardrobeView: View {
                 .frame(width: 190, height: 218)
                 .overlay(Ellipse().strokeBorder(Color.brown, lineWidth: 10))
                 .overlay(Ellipse().inset(by: 10).strokeBorder(Color(hex: 0xC9A27E), lineWidth: 3))
+                }
 
                 // askı rafı
+                ScrollView(.horizontal) {
                 VStack(spacing: 0) {
                     RoundedRectangle(cornerRadius: 3).fill(Color.brown).frame(height: 5)
-                    HStack(alignment: .top) {
+                    HStack(alignment: .top, spacing: 6) {
                         ForEach(Array(tabs.enumerated()), id: \.offset) { i, t in
-                            Button { tab = t.0 } label: {
+                            Button { tab = t.0; if isHome { Task { await preview() } } } label: {
                                 VStack(spacing: 0) {
                                     Rectangle().fill(Color.brown).frame(width: 2, height: 12)
                                     Text(t.1).font(.pop(11, .bold)).foregroundStyle(tab == t.0 ? .white : Color.ink)
                                         .padding(.horizontal, 8).padding(.vertical, 6)
                                         .background(tab == t.0 ? Color.burg : Color.kraft, in: RoundedRectangle(cornerRadius: 8))
                                 }
-                                .rotationEffect(.degrees([-4, 3, -2, 4, -3, 2][i]), anchor: .top)
+                                .rotationEffect(.degrees([-4, 3, -2, 4, -3, 2, -3, 3, -2][i % 9]), anchor: .top)
                             }
-                            .buttonStyle(.plain).frame(maxWidth: .infinity)
+                            .buttonStyle(.plain)
                         }
                     }
+                    .padding(.horizontal, 4)
                 }
+                }
+                .scrollIndicators(.hidden)
 
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
                     ForEach(sortedOptions, id: \.0) { key, label in
@@ -239,19 +257,35 @@ struct WardrobeView: View {
     }
 
     var icon: String {
-        switch tab { case "fur": "paintpalette"; case "eyes": "eye"; case "outfit": "tshirt"; case "hat": "crown"; case "face": "eyeglasses"; default: "sparkles" }
+        switch tab { case "fur": "paintpalette"; case "eyes": "eye"; case "outfit": "tshirt"; case "hat": "crown"; case "face": "eyeglasses"; case "pose": "figure.wave"; case "sofa": "sofa"; case "bg": "photo"; default: "sparkles" }
     }
     var sortedOptions: [(String, String)] {
-        let o = options[tab] ?? [:]
-        return o.sorted { ($0.key == "yok" ? 0 : 1, $0.value) < ($1.key == "yok" ? 0 : 1, $1.value) }.map { ($0.key, $0.value) }
+        let o = (isHome ? homeOpts[tab] : options[tab]) ?? [:]
+        let first = ["yok", "otur", "kadife", "salon"]
+        return o.sorted { (first.contains($0.key) ? 0 : 1, $0.value) < (first.contains($1.key) ? 0 : 1, $1.value) }.map { ($0.key, $0.value) }
     }
     func value(_ k: String) -> String? {
+        if k == "sofa" { return home?.sofa }
+        if k == "bg" { return home?.bg }
         guard let p = profile else { return nil }
-        switch k { case "fur": return p.fur; case "eyes": return p.eyes; case "outfit": return p.outfit; case "hat": return p.hat; case "face": return p.face; default: return p.neck }
+        switch k { case "fur": return p.fur; case "eyes": return p.eyes; case "outfit": return p.outfit; case "hat": return p.hat; case "face": return p.face; case "pose": return p.pose ?? "otur"; default: return p.neck }
     }
     func choose(_ key: String) {
+        Sound.tap()
+        if isHome {
+            guard var h = home else { return }
+            if tab == "sofa" { h.sofa = key } else { h.bg = key }
+            home = h
+            let t = tab
+            Task {
+                saving = true; defer { saving = false }
+                do { try await API.shared.setHomeStyle([t: key]); m.notice = "Salon güncellendi"; await m.refresh() }
+                catch { m.error = error.localizedDescription }
+            }
+            return
+        }
         guard var p = profile else { return }
-        switch tab { case "fur": p.fur = key; case "eyes": p.eyes = key; case "outfit": p.outfit = key; case "hat": p.hat = key; case "face": p.face = key; default: p.neck = key }
+        switch tab { case "fur": p.fur = key; case "eyes": p.eyes = key; case "outfit": p.outfit = key; case "hat": p.hat = key; case "face": p.face = key; case "pose": p.pose = key; default: p.neck = key }
         profile = p
         let t = tab
         Task {
@@ -260,9 +294,11 @@ struct WardrobeView: View {
             catch { m.error = error.localizedDescription }
         }
     }
-    func preview() async { svg = (try? await API.shared.svg("/cats/\(m.me)/film.svg?scene=normal")) ?? svg }
+    func preview() async { svg = (try? await API.shared.svg("/cats/\(m.me)/film.svg?scene=normal&anim=1")) ?? svg }
     func load() async {
         options = (try? await API.shared.catOptions()) ?? [:]
+        homeOpts = (try? await API.shared.homeOptions()) ?? [:]
+        home = try? await API.shared.homeStyle()
         profile = (try? await API.shared.cat(m.me))?.profile
         await preview()
     }
