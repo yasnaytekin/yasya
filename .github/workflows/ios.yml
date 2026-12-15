@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-15   # macos-26 kuyruğu dolu olunca iş hiç başlamıyordu; macos-15 de Xcode 26 içeriyor
+    runs-on: macos-26-intel   # arm64 Mac kuyruğu dolu (iş hiç başlamıyor); Intel Mac de Xcode 26 ile derler
     timeout-minutes: 45
     defaults:
       run:
