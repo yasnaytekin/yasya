@@ -66,6 +66,47 @@ add('GET', '/photos/m/:id.jpg', ({ user, params }) => {
 });
 
 // Kolaj kuralı: ikisi de atana kadar karşı tarafın fotoğrafı kilitli (sadece "attı" bilgisi görünür)
+// ------------------------------------------------------------------ TEPKİLER (emoji + kedili GIF)
+const EMOJIS = { kalp: { e: '❤️', ad: 'kalp' }, ask: { e: '😍', ad: 'aşk' }, gul: { e: '😂', ad: 'kahkaha' }, duygu: { e: '🥹', ad: 'duygulanma' }, ates: { e: '🔥', ad: 'ateş' }, opucuk: { e: '😘', ad: 'öpücük' } };
+const GIFS = { kalp: 'Kalp', saril: 'Sarıl', opucuk: 'Öpücük', selam: 'Selam', zipla: 'Zıpla', gul: 'Kahkaha', duygulandim: 'Duygulandım', sok: 'Şok' };
+const GIF_DIR = path.join(ROOT, '..', 'assets', 'gifs');
+const reactionsOf = (kind, id) => q('SELECT user, emoji, gif, created_at FROM photo_reactions WHERE kind = ? AND photo_id = ? ORDER BY id', kind, id)
+  .map(r => ({ user: r.user, emoji: r.emoji, e: r.emoji ? EMOJIS[r.emoji]?.e : null, gif: r.gif, gifUrl: r.gif ? `/gifs/${r.user}-${r.gif}.gif` : null, at: r.created_at }));
+add('GET', '/reactions/options', () => ({
+  emoji: Object.fromEntries(Object.entries(EMOJIS).map(([k, v]) => [k, v.e])),
+  gifs: Object.fromEntries(Object.entries(GIFS).map(([k, ad]) => [k, { ad, asya: `/gifs/asya-${k}.gif`, yasin: `/gifs/yasin-${k}.gif` }])),
+}), { auth: false });
+add('GET', '/gifs/:file', ({ params }) => {
+  if (!/^(asya|yasin)-[a-z]+\.gif$/.test(params.file)) fail(404, 'Yok');
+  const p = path.join(GIF_DIR, params.file);
+  if (!fs.existsSync(p)) fail(404, 'Yok');
+  return raw(fs.readFileSync(p), { 'Content-Type': 'image/gif', 'Cache-Control': 'public, max-age=604800' });
+}, { auth: false });
+// Gövde: { kind: 'daily'|'moment', id, emoji? , gif? } — aynı emoji tekrar basılınca geri alınır; GIF her seferinde yenisinin yerine geçer
+add('POST', '/photos/react', async ({ user, body }) => {
+  const kind = body.kind === 'moment' ? 'moment' : 'daily', id = body.id | 0;
+  const ph = q1(`SELECT * FROM ${kind === 'moment' ? 'photo_moments' : 'daily_photos'} WHERE id = ?`, id) || fail(404, 'Fotoğraf yok');
+  const emoji = body.emoji ? String(body.emoji) : null, gif = body.gif ? String(body.gif) : null;
+  if (emoji && !EMOJIS[emoji]) fail(400, 'Geçersiz emoji');
+  if (gif && !GIFS[gif]) fail(400, 'Geçersiz GIF');
+  if (!emoji && !gif) fail(400, 'Emoji ya da GIF gerekli');
+  let added = true;
+  if (emoji) {
+    const had = q1('SELECT id FROM photo_reactions WHERE kind = ? AND photo_id = ? AND user = ? AND emoji = ?', kind, id, user, emoji);
+    if (had) { run('DELETE FROM photo_reactions WHERE id = ?', had.id); added = false; }
+    else run('INSERT INTO photo_reactions (kind, photo_id, user, emoji, created_at) VALUES (?, ?, ?, ?, ?)', kind, id, user, emoji, iso());
+  } else {
+    run('DELETE FROM photo_reactions WHERE kind = ? AND photo_id = ? AND user = ? AND gif IS NOT NULL', kind, id, user);
+    run('INSERT INTO photo_reactions (kind, photo_id, user, gif, created_at) VALUES (?, ?, ?, ?, ?)', kind, id, user, gif, iso());
+  }
+  logEvent(user, 'activity', null);
+  if (added && ph.user !== user) {
+    const what = emoji ? `${EMOJIS[emoji].ad} bıraktı` : `"${GIFS[gif]}" kedisini gönderdi`;
+    await notify(ph.user, { title: `${NAME[user]} fotoğrafına tepki verdi`, body: `${NAME[user]} ${what}${ph.caption ? ` · ${ph.caption}` : ''}`, data: { type: 'photo', day: ph.day }, sound: false });
+  }
+  return { added, reactions: reactionsOf(kind, id) };
+});
+
 function dayView(day, viewer) {
   const rows = Object.fromEntries(q('SELECT * FROM daily_photos WHERE day = ?', day).map(r => [r.user, r]));
   const both = USERS.every(u => rows[u]);
@@ -83,7 +124,8 @@ function dayView(day, viewer) {
     ...q('SELECT * FROM photo_moments WHERE day = ?', day).map(r => ({ id: r.id, kind: 'moment', user: r.user, file: `/photos/m/${r.id}.jpg`, caption: r.caption, at: r.created_at, width: r.width, height: r.height })),
   ].sort((a, b) => a.at.localeCompare(b.at)).map(p => {
     const open = canSee(p.user);
-    return { id: p.id, kind: p.kind, user: p.user, locked: !open, url: open ? p.file : null, caption: open ? p.caption : null, at: p.at, width: p.width, height: p.height };
+    return { id: p.id, kind: p.kind, user: p.user, locked: !open, url: open ? p.file : null, caption: open ? p.caption : null, at: p.at, width: p.width, height: p.height,
+      reactions: open ? reactionsOf(p.kind, p.id) : [] };
   });
   return { day, complete: both, asya: one('asya'), yasin: one('yasin'), all, count: all.length };
 }

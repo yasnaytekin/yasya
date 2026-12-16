@@ -13,7 +13,8 @@ struct PhotoDayView: View {
     @State private var pending: Pending?
     @State private var caption = ""
     @State private var uploading = false
-    @State private var viewing: DayPhotos.Moment?
+    @State private var viewing: ViewerStart?
+    struct ViewerStart: Identifiable { let id = UUID(); let index: Int }
     private let cal = Config.istanbul
 
     var body: some View {
@@ -45,9 +46,12 @@ struct PhotoDayView: View {
             .onChange(of: pickerItem) { _, item in
                 Task { if let d = try? await item?.loadTransferable(type: Data.self), let img = UIImage(data: d) { pending = Pending(image: img) } }
             }
-            .fullScreenCover(isPresented: $showCamera) { CameraPicker { pending = Pending(image: $0) } }
+            // çek → polaroidin altına not yaz → gönder
+            .fullScreenCover(isPresented: $showCamera) { CameraPicker(caption: true) { img, cap in Task { await upload(img, caption: cap) } } }
             .sheet(item: $pending) { p in uploadSheet(p.image) }
-            .fullScreenCover(item: $viewing) { p in momentViewer(p) }
+            .fullScreenCover(item: $viewing) { v in
+                PhotoViewer(photos: (today?.all ?? []).filter { !$0.locked }, index: v.index, day: today?.day ?? "") { await load(); await m.refresh() }
+            }
         }
     }
 
@@ -97,7 +101,7 @@ struct PhotoDayView: View {
         }
     }
     func momentTile(_ p: DayPhotos.Moment) -> some View {
-        Button { if !p.locked { viewing = p } } label: {
+        Button { open(p) } label: {
             VStack(spacing: 0) {
                 ZStack {
                     if !p.locked, let url = API.shared.imageURL(p.url) {
@@ -117,6 +121,21 @@ struct PhotoDayView: View {
             .shadow(color: Color.ink.opacity(0.1), radius: 4, y: 3)
         }
         .buttonStyle(.plain)
+    }
+    func open(_ p: DayPhotos.Moment?) {
+        guard let p, !p.locked, let i = (today?.all ?? []).filter({ !$0.locked }).firstIndex(where: { $0.uid == p.uid }) else { return }
+        viewing = ViewerStart(index: i)
+    }
+    func upload(_ img: UIImage, caption cap: String) async {
+        uploading = true
+        let (data, w, h) = Self.jpeg(img)
+        do {
+            let first = today?.of(m.me) == nil
+            today = try await API.shared.uploadPhoto(jpeg: data, caption: cap, width: w, height: h)
+            m.notice = first ? "Günün fotoğrafı gönderildi" : "Yeni an paylaşıldı"; Sound.pop()
+        } catch { m.error = error.localizedDescription }
+        uploading = false
+        await load(); await m.refresh()
     }
     func timeOf(_ s: String) -> String {
         let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
@@ -157,35 +176,7 @@ struct PhotoDayView: View {
         }
         .padding([.horizontal, .top], 8).background(.white).rotationEffect(.degrees(rot))
         .shadow(color: Color.ink.opacity(0.14), radius: 8, y: 6)
-    }
-
-    func momentViewer(_ p: DayPhotos.Moment) -> some View {
-        ZStack(alignment: .top) {
-            Color.black.ignoresSafeArea()
-            AsyncImage(url: API.shared.imageURL(p.url)) { $0.resizable().scaledToFit() } placeholder: { ProgressView().tint(.white) }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            HStack {
-                Button { viewing = nil } label: { Image(systemName: "xmark").font(.system(size: 16, weight: .bold)).foregroundStyle(.white).frame(width: 44, height: 44).background(.white.opacity(0.15), in: Circle()) }
-                Spacer()
-                VStack(spacing: 0) {
-                    Text(m.name(p.user)).font(.pop(14, .heavy))
-                    Text(timeOf(p.at)).font(.pop(11))
-                }
-                .foregroundStyle(.white)
-                Spacer()
-                if p.user == m.me {
-                    Button {
-                        let day = today?.day ?? ""
-                        viewing = nil
-                        m.run(done: "Fotoğraf silindi") { try await API.shared.deleteMoment(p, day: day); await load() }
-                    } label: { Image(systemName: "trash").font(.system(size: 15, weight: .bold)).foregroundStyle(.white).frame(width: 44, height: 44).background(.white.opacity(0.15), in: Circle()) }
-                } else { Color.clear.frame(width: 44, height: 44) }
-            }
-            .padding(.horizontal, 16)
-            if let c = p.caption, !c.isEmpty {
-                VStack { Spacer(); Text(c).font(.pop(15, .semibold)).foregroundStyle(.white).padding(14).background(.black.opacity(0.5), in: Capsule()).padding(.bottom, 30) }
-            }
-        }
+        .onTapGesture { open((today?.all ?? []).first { $0.user == u && $0.kind == "daily" }) }
     }
 
     // ---- ay ızgarası

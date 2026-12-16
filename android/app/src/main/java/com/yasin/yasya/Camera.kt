@@ -42,6 +42,7 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.exifinterface.media.ExifInterface
@@ -58,7 +59,7 @@ import kotlin.math.min
  * Yasya kamerası: sistem kamerası yerine kendi ekranımız. Ön kamerada gördüğün (aynalı) görüntü kaydedilir,
  * polaroid çerçeve, flaş, kamera çevirme, galeriden seçme, "Tekrar / Bunu kullan".
  */
-@Composable fun YasyaCamera(onClose: () -> Unit, onPhoto: (Bitmap) -> Unit) {
+@Composable fun YasyaCamera(onClose: () -> Unit, onPhoto: (Bitmap, String) -> Unit) {
     val ctx = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
@@ -72,6 +73,7 @@ import kotlin.math.min
     var shot by remember { mutableStateOf<Bitmap?>(null) }
     var busy by remember { mutableStateOf(false) }
     var blink by remember { mutableStateOf(false) }
+    var caption by remember { mutableStateOf("") }
     val blinkA by animateFloatAsState(if (blink) 1f else 0f, label = "blink")
     val capture = remember { ImageCapture.Builder().setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY).build() }
     val previewView = remember { PreviewView(ctx).apply { scaleType = PreviewView.ScaleType.FILL_CENTER; implementationMode = PreviewView.ImplementationMode.COMPATIBLE } }
@@ -94,41 +96,49 @@ import kotlin.math.min
     DisposableEffect(Unit) { onDispose { runCatching { ProcessCameraProvider.getInstance(ctx).get().unbindAll() } } }
     BackHandler { if (shot != null) shot = null else onClose() }
 
-    Column(Modifier.fillMaxSize().background(Color(0xFF1C1714)).systemBarsPadding().padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().background(Color(0xFF1C1714)).windowInsetsPadding(WindowInsets.safeDrawing).imePadding()
+        .padding(top = 8.dp, bottom = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
             CamButton(Icons.Filled.Close) { onClose() }
             Spacer(Modifier.weight(1f))
-            T(if (shot == null) "anı yakala" else "nasıl olmuş?", 15, FontWeight.ExtraBold, C.kraft)
+            T(if (shot == null) "anı yakala" else "bir not ekle", 15, FontWeight.ExtraBold, C.kraft)
             Spacer(Modifier.weight(1f))
             if (shot == null) CamButton(if (flash) Icons.Filled.FlashOn else Icons.Filled.FlashOff, on = flash) { flash = !flash }
             else Spacer(Modifier.size(44.dp))
         }
-        Spacer(Modifier.height(18.dp))
-        // polaroid vizör
-        Column(Modifier.padding(horizontal = 22.dp).rotate(if (shot == null) 0f else -2f).background(Color(0xFFFBF8F1)).padding(10.dp).padding(bottom = 8.dp)) {
-            Box(Modifier.fillMaxWidth().aspectRatio(3f / 4f).background(Color.Black), contentAlignment = Alignment.Center) {
-                val s = shot
-                when {
-                    s != null -> Image(s.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                    granted -> AndroidView({ previewView }, Modifier.fillMaxSize())
-                    else -> T(if (denied) "Kamera izni kapalı. Ayarlar → Uygulamalar → Yasya → İzinler" else "Kamera açılıyor…", 13, FontWeight.SemiBold, C.mute,
-                        Modifier.padding(20.dp))
+        // polaroid vizör: ekrana sığacak kadar büyür, düğmeleri aşağı itmez
+        Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 22.dp, vertical = 14.dp), contentAlignment = Alignment.Center) {
+            Column(Modifier.rotate(if (shot == null) 0f else -2f).background(Color(0xFFFBF8F1)).padding(10.dp).padding(bottom = 6.dp)) {
+                Box(Modifier.weight(1f, fill = false).aspectRatio(3f / 4f, matchHeightConstraintsFirst = true).background(Color.Black), contentAlignment = Alignment.Center) {
+                    val s = shot
+                    when {
+                        s != null -> Image(s.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        granted -> AndroidView({ previewView }, Modifier.fillMaxSize())
+                        else -> T(if (denied) "Kamera izni kapalı. Ayarlar → Uygulamalar → Yasya → İzinler" else "Kamera açılıyor…", 13, FontWeight.SemiBold, C.mute,
+                            Modifier.padding(20.dp))
+                    }
+                    if (blinkA > 0f) Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = blinkA)))
+                    if (busy) androidx.compose.material3.CircularProgressIndicator(color = Color.White, modifier = Modifier.size(32.dp))
                 }
-                if (blinkA > 0f) Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = blinkA)))
-                if (busy) androidx.compose.material3.CircularProgressIndicator(color = Color.White, modifier = Modifier.size(32.dp))
-            }
-            Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                T(LocalDate.now(ISTANBUL).format(DateTimeFormatter.ofPattern("d MMMM", TR)), 14, FontWeight.SemiBold, C.ink)
-                Spacer(Modifier.weight(1f))
-                Icon(Icons.Filled.Favorite, null, tint = C.burg, modifier = Modifier.size(14.dp))
+                Row(Modifier.padding(start = 6.dp, end = 6.dp, top = 10.dp).heightIn(min = 26.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (shot != null) {
+                        // not: polaroidin altına el yazısı gibi
+                        androidx.compose.foundation.text.BasicTextField(caption, { caption = it.take(120) }, singleLine = true,
+                            textStyle = pop(15.sp, FontWeight.SemiBold, C.ink).copy(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic),
+                            modifier = Modifier.weight(1f),
+                            decorationBox = { inner -> Box { if (caption.isEmpty()) T("not ekle…", 15, FontWeight.SemiBold, C.mute); inner() } })
+                    } else {
+                        T(LocalDate.now(ISTANBUL).format(DateTimeFormatter.ofPattern("d MMMM", TR)), 14, FontWeight.SemiBold, C.ink, Modifier.weight(1f))
+                    }
+                    Icon(Icons.Filled.Favorite, null, tint = C.burg, modifier = Modifier.size(14.dp))
+                }
             }
         }
-        Spacer(Modifier.weight(1f))
         if (shot == null) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 34.dp), verticalAlignment = Alignment.CenterVertically) {
                 CamButton(Icons.Outlined.PhotoLibrary, size = 52.dp) { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
                 Spacer(Modifier.weight(1f))
-                Box(Modifier.size(78.dp).clip(CircleShape).background(Color(0xFFFBF8F1)).tap("kamera.cek") {
+                Box(Modifier.size(76.dp).clip(CircleShape).background(Color(0xFFFBF8F1)).tap("kamera.cek") {
                     if (!granted || busy) return@tap
                     busy = true; blink = true
                     capture.flashMode = if (flash && !front) ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_OFF
@@ -143,7 +153,7 @@ import kotlin.math.min
                         override fun onError(e: ImageCaptureException) { busy = false; blink = false; Model.error = "Çekilemedi: ${e.message}" }
                     })
                 }, contentAlignment = Alignment.Center) {
-                    Box(Modifier.size(66.dp).border(5.dp, C.burg, CircleShape))
+                    Box(Modifier.size(64.dp).border(5.dp, C.burg, CircleShape))
                 }
                 Spacer(Modifier.weight(1f))
                 CamButton(Icons.Filled.Cameraswitch, size = 52.dp) { front = !front }
@@ -152,11 +162,10 @@ import kotlin.math.min
             Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.weight(1f).height(54.dp).clip(RoundedCornerShape(50)).border(2.dp, C.kraft, RoundedCornerShape(50)).tap { shot = null },
                     contentAlignment = Alignment.Center) { T("Tekrar", 15, FontWeight.Bold, C.kraft) }
-                Box(Modifier.weight(1f).height(54.dp).clip(RoundedCornerShape(50)).background(C.burg).tap { shot?.let(onPhoto) },
-                    contentAlignment = Alignment.Center) { T("Bunu kullan", 15, FontWeight.Bold, Color.White) }
+                Box(Modifier.weight(1f).height(54.dp).clip(RoundedCornerShape(50)).background(C.burg).tap { shot?.let { onPhoto(it, caption.trim()) } },
+                    contentAlignment = Alignment.Center) { T("Gönder", 15, FontWeight.Bold, Color.White) }
             }
         }
-        Spacer(Modifier.height(10.dp))
     }
 }
 

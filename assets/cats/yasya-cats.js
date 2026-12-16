@@ -48,12 +48,14 @@
     yilbasi:        { ad: 'Yılbaşı kazağı',  c: '#C8323C', d: '#FFFFFF', pat: 'snow',    shape: 'top' },
     tulum:          { ad: 'Kot tulum',       c: '#5C86C4', d: '#3D649E', pat: 'overall', shape: 'apron', noSleeve: true },
     hirka:          { ad: 'Örgü hırka',      c: '#9CB98A', d: '#6F8F5E', pat: 'cardigan', shape: 'top' },
+    gelinlik:       { ad: 'Gelinlik',        c: '#FFF9F0', d: '#D8C3A3', pat: 'lace',    shape: 'full' },
+    damatlik:       { ad: 'Damatlık',        c: '#26262E', d: '#FFFFFF', pat: 'tux',     shape: 'top' },
   };
 
   const HATS = {
     yok: 'Yok', bere: 'Örgü bere', yonetmen: 'Yönetmen beresi', kep: 'Kep', mezuniyet: 'Mezuniyet kepi',
     parti: 'Parti şapkası', tac: 'Taç', asci: 'Aşçı şapkası', noel: 'Noel şapkası', cicek: 'Çiçek tacı',
-    gece: 'Gece başlığı', kulaklik: 'Kulaklık',
+    gece: 'Gece başlığı', kulaklik: 'Kulaklık', duvak: 'Gelin duvağı',
   };
   const FACES = { yok: 'Yok', gozluk: 'Gözlük', gunes: 'Güneş gözlüğü', uc_boyut: '3D gözlük' };
   const NECKS = { yok: 'Yok', papyon: 'Papyon', atki: 'Atkı', kolye: 'Kalp kolye', tasma: 'Çıngıraklı tasma', kravat: 'Kravat' };
@@ -184,6 +186,11 @@
     if (F.pattern === 'tuxedo') s += `<circle cx="${r1(tx + 26)}" cy="${cy - 44}" r="6.5" fill="#fff"/>`;
     s += `</g>`;
 
+    if (o.hat === 'duvak') {
+      // tül: başın ve gövdenin arkasından iner (yarı saydam, kenarında ince dantel)
+      const v = `M${r1(110 - hr * .55)} ${r1(hT + 6)} Q${r1(110 - hr - 34)} ${r1(hy + 10)} ${r1(110 - hr - 26)} ${r1(cy + by - 6)} Q110 ${r1(cy + by + 6)} ${r1(110 + hr + 26)} ${r1(cy + by - 6)} Q${r1(110 + hr + 34)} ${r1(hy + 10)} ${r1(110 + hr * .55)} ${r1(hT + 6)} Z`;
+      s += `<path d="${v}" fill="#FFFFFF" opacity=".55"/><path d="${v}" fill="none" stroke="#EFE6D8" stroke-width="1.6" stroke-dasharray="2 3" opacity=".9"/>`;
+    }
     // gövde
     s += `<ellipse cx="110" cy="${cy + 18}" rx="${r1(bx)}" ry="${r1(by)}" fill="${F.fur}"${st}/>`;
     // gövde deseni (alt kısım)
@@ -205,46 +212,69 @@
     // kıyafet
     if (O.c) s += outfit(O, bx, by, cy, f);
     s += `<ellipse cx="110" cy="${cy + 18}" rx="${r1(bx)}" ry="${r1(by)}" fill="url(#${U}hl)"/>`;
+    if (O.c && lum(O.c) > 0.85) s += `<ellipse cx="110" cy="${cy + 18}" rx="${r1(bx - .8)}" ry="${r1(by - .8)}" fill="none" stroke="${O.d}" stroke-width="1.6" opacity=".8"/>`;
 
     // kollar
-    const armRest = side => {
-      const x = 110 + side * (bx - 14), px = 110 + side * (bx - 10);
-      return `<ellipse cx="${r1(x)}" cy="${cy + 14}" rx="${r1(11 + 5 * f)}" ry="${r1(19 + 7 * f)}" fill="${sleeve}" transform="rotate(${side * -14} ${r1(x)} ${cy + 14})"${O.c && !O.noSleeve ? '' : st}/>` +
-        (O.c && !O.noSleeve ? `<ellipse cx="${r1(x + side * 2)}" cy="${r1(cy + 26 + 6 * f)}" rx="${r1(9 + 4 * f)}" ry="3.5" fill="${O.d}" opacity=".55"/>` : '') +
-        `<circle cx="${r1(px)}" cy="${r1(cy + 32 + 7 * f)}" r="${r1(9.5 + 2.5 * f)}" fill="${pawC}"${st}/>`;
+    // ---- bacaklar ve kollar
+    // Oturan kedi: arkada iki kalça + ayak, önde iki ön bacak (kol). Kıyafet yalnız omuz kısmını (kısa kol)
+    // ya da tam boy kıyafette bileğe kadar (uzun kol) kaplar; pati ve bacağın geri kalanı hep kürk rengi.
+    const hasSleeve = !!(O.c && !O.noSleeve);
+    const longSleeve = O.shape === 'full';
+    const legC = F.pattern === 'point' ? F.point : F.fur;
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const limb = (cls, x0, y0, x1, y1, w, pr, frac) => {
+      let g = `<g class="${cls}">`;
+      if (F.outline) g += `<path d="M${r1(x0)} ${r1(y0)} L${r1(x1)} ${r1(y1)}" stroke="#E2DACD" stroke-width="${r1(w + 3)}" stroke-linecap="round"/>`;
+      g += `<path d="M${r1(x0)} ${r1(y0)} L${r1(x1)} ${r1(y1)}" stroke="${legC}" stroke-width="${r1(w)}" stroke-linecap="round"/>`;
+      if (F.pattern === 'tabby') {
+        for (const t of [.55, .72]) g += `<path d="M${r1(lerp(x0, x1, t) - w * .42)} ${r1(lerp(y0, y1, t))} h${r1(w * .3)} M${r1(lerp(x0, x1, t) + w * .12)} ${r1(lerp(y0, y1, t))} h${r1(w * .3)}" stroke="${F.stripe}" stroke-width="2.6" stroke-linecap="round"/>`;
+      }
+      if (hasSleeve) {
+        const ex = lerp(x0, x1, frac), ey = lerp(y0, y1, frac), cx = lerp(x0, x1, frac - .06), cy2 = lerp(y0, y1, frac - .06);
+        g += `<path d="M${r1(x0)} ${r1(y0)} L${r1(ex)} ${r1(ey)}" stroke="${O.c}" stroke-width="${r1(w + 2)}" stroke-linecap="round"/>`;
+        g += `<path d="M${r1(cx)} ${r1(cy2)} L${r1(ex)} ${r1(ey)}" stroke="${O.d}" stroke-width="${r1(w + 2)}" stroke-linecap="butt" opacity=".5"/>`;
+      }
+      // pati + parmak çizgileri
+      const ang = Math.atan2(y1 - y0, x1 - x0), ux = Math.cos(ang), uy = Math.sin(ang);
+      const px = x1 + ux * pr * .35, py = y1 + uy * pr * .35;
+      g += `<circle cx="${r1(px)}" cy="${r1(py)}" r="${r1(pr)}" fill="${pawC}"${st}/>`;
+      const nx = -uy, ny = ux;
+      for (const k of [-.45, 0, .45]) g += `<path d="M${r1(px + ux * pr * .35 + nx * pr * k)} ${r1(py + uy * pr * .35 + ny * pr * k)} l${r1(ux * pr * .45)} ${r1(uy * pr * .45)}" stroke="rgba(0,0,0,.16)" stroke-width="1.3" stroke-linecap="round"/>`;
+      return g + `</g>`;
     };
-    // kaldırılmış kol: omuzdan yukarı-dışarı uzanan yuvarlak kol + pati (ang: dikeyden derece, dışa doğru)
-    const armUp = (side, ang, len = 34) => {
-      const sx = 110 + side * (bx - 14), sy = cy + 4;
-      const a = ang * Math.PI / 180, ex = sx + side * Math.sin(a) * len, ey2 = sy - Math.cos(a) * len;
-      const w = r1(19 + 6 * f);
-      const cuff = O.c && !O.noSleeve ? `<circle cx="${r1(sx + side * Math.sin(a) * (len - 8))}" cy="${r1(sy - Math.cos(a) * (len - 8))}" r="${r1(w / 2)}" fill="${O.d}" opacity=".35"/>` : '';
-      const outl = F.outline && !(O.c && !O.noSleeve) ? `<path d="M${r1(sx)} ${r1(sy)} L${r1(ex)} ${r1(ey2)}" stroke="#E2DACD" stroke-width="${r1(+w + 3)}" stroke-linecap="round"/>` : '';
-      return `<g class="${side < 0 ? 'armL' : 'armR'}">${outl}<path d="M${r1(sx)} ${r1(sy)} L${r1(ex)} ${r1(ey2)}" stroke="${sleeve}" stroke-width="${w}" stroke-linecap="round"/>${cuff}` +
-        `<circle cx="${r1(ex)}" cy="${r1(ey2)}" r="${r1(10 + 2.5 * f)}" fill="${pawC}"${st}/><path d="M${r1(ex - 4)} ${r1(ey2 - 7)} v4 M${r1(ex)} ${r1(ey2 - 8)} v4 M${r1(ex + 4)} ${r1(ey2 - 7)} v4" stroke="rgba(0,0,0,.18)" stroke-width="1.4" stroke-linecap="round"/></g>`;
+    const lw = 13 + 5 * f, pr = 9 + 2.5 * f;
+    // kalçalar (gövdenin alt yanları) + arka ayaklar
+    const thighC = O.c && O.shape === 'full' ? O.c : F.fur;
+    for (const side of [-1, 1]) {
+      const tx2 = 110 + side * (bx - 9), ty2 = cy + by - 6;
+      s += `<ellipse cx="${r1(tx2)}" cy="${r1(ty2)}" rx="${r1(14 + 7 * f)}" ry="${r1(18 + 5 * f)}" fill="${thighC}"${F.outline ? st : ''}/>`;
+      s += `<ellipse cx="${r1(tx2)}" cy="${r1(ty2)}" rx="${r1(14 + 7 * f)}" ry="${r1(18 + 5 * f)}" fill="url(#${U}hl)"/>`;
+    }
+    s += `<ellipse cx="${r1(110 - bx * 0.62)}" cy="${r1(cy + by + 12)}" rx="16" ry="9" fill="${pawC}"${st}/><ellipse cx="${r1(110 + bx * 0.62)}" cy="${r1(cy + by + 12)}" rx="16" ry="9" fill="${pawC}"${st}/>`;
+    const frontLeg = side => limb(side < 0 ? 'armL' : 'armR', 110 + side * (17 + 10 * f), cy - 2, 110 + side * (19 + 12 * f), cy + by + 2, lw, pr, longSleeve ? .8 : .4);
+    // kaldırılmış kol: omuzdan yukarı-dışarı (ang: dikeyden derece, dışa doğru)
+    const armUp = (side, ang, len = 36) => {
+      const sx = 110 + side * (bx - 16), sy = cy + 2, a = ang * Math.PI / 180;
+      return limb(side < 0 ? 'armL' : 'armR', sx, sy, sx + side * Math.sin(a) * len, sy - Math.cos(a) * len, lw, pr + .5, longSleeve ? .75 : .45);
     };
-    const rest = side => `<g class="${side < 0 ? 'armL' : 'armR'}">${armRest(side)}</g>`;
     let poseFx = '';
     if (!holding) {
       switch (pose) {
-        case 'selam': s += rest(-1) + armUp(1, 38); break;
+        case 'selam': s += frontLeg(-1) + armUp(1, o.armAng ?? 38); break;
         case 'kucak': s += armUp(-1, 58) + armUp(1, 58); break;
-        case 'esne': s += armUp(-1, 14, 40) + armUp(1, 14, 40); break;
-        case 'zipla': s += armUp(-1, 70, 30) + armUp(1, 70, 30); break;
+        case 'esne': s += armUp(-1, 14, 42) + armUp(1, 14, 42); break;
+        case 'zipla': s += armUp(-1, 70, 32) + armUp(1, 70, 32); break;
         case 'kalp':
           // iki pati göğüste birleşir, önünde kalp
-          for (const side of [-1, 1]) s += `<g class="${side < 0 ? 'armL' : 'armR'}"><path d="M${r1(110 + side * (bx - 16))} ${cy - 2} Q${r1(110 + side * (bx - 8))} ${cy + 20} ${110 + side * 14} ${cy + 14}" fill="none" stroke="${sleeve}" stroke-width="${r1(19 + 6 * f)}" stroke-linecap="round"/></g>`;
-          poseFx = `<circle cx="${110 - 16}" cy="${cy + 16}" r="${r1(9.5 + 2.5 * f)}" fill="${pawC}"${st}/><circle cx="${110 + 16}" cy="${cy + 16}" r="${r1(9.5 + 2.5 * f)}" fill="${pawC}"${st}/>` +
-            `<g class="heartfx">${heart(110, cy - 8, 19, '#E24B5A', 'stroke="#B23246" stroke-width="2"')}<path d="M97 ${cy - 2} q0 -8 8 -10" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".6"/></g>`;
+          for (const side of [-1, 1]) s += limb(side < 0 ? 'armL' : 'armR', 110 + side * (bx - 16), cy - 2, 110 + side * 18, cy + 12, lw, pr, longSleeve ? .7 : .45);
+          poseFx = `<g class="heartfx">${heart(110, cy - 8, 19, '#E24B5A', 'stroke="#B23246" stroke-width="2"')}<path d="M97 ${cy - 2} q0 -8 8 -10" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".6"/></g>`;
           break;
-        default: s += rest(-1) + rest(1);
+        default: s += frontLeg(-1) + frontLeg(1);
       }
     }
     else {
-      for (const side of [-1, 1]) s += `<path d="M${r1(110 + side * (bx - 16))} ${cy - 2} Q${r1(110 + side * (bx - 6))} ${cy + 22} ${110 + side * 30} ${cy + 22}" fill="none" stroke="${sleeve}" stroke-width="${r1(19 + 6 * f)}" stroke-linecap="round"/>`;
+      for (const side of [-1, 1]) s += limb(side < 0 ? 'armL' : 'armR', 110 + side * (bx - 16), cy - 2, 110 + side * 28, cy + 20, lw, 0.01, longSleeve ? .7 : .45);
     }
-    // arka paticikler (ayak)
-    s += `<ellipse cx="${r1(110 - bx * 0.55)}" cy="${r1(cy + by + 12)}" rx="16" ry="9" fill="${pawC}"${st}/><ellipse cx="${r1(110 + bx * 0.55)}" cy="${r1(cy + by + 12)}" rx="16" ry="9" fill="${pawC}"${st}/>`;
 
     // eşya
     if (o.prop !== 'yok') { const pr = prop(o.prop, 110, cy + 18, { bx, floorY, hy, cy }); s += holding ? `<g transform="translate(110 ${cy + 18}) scale(1.32) translate(-110 ${-(cy + 18)})">${pr}</g>` : pr; }
@@ -387,6 +417,24 @@ ${extra}
       case 'snow':
         for (let i = -2; i <= 2; i++) { const x = 110 + i * 17, y = y0 + (i % 2 ? 4 : -2); s += `<path d="M${x - 5} ${y} h10 M${x} ${y - 5} v10 M${x - 3.5} ${y - 3.5} l7 7 M${x + 3.5} ${y - 3.5} l-7 7" stroke="${O.d}" stroke-width="1.6" stroke-linecap="round"/>`; }
         s += `<path d="M${r1(L)} ${cy + 24} l8 -6 l8 6 l8 -6 l8 6 l8 -6 l8 6 l8 -6 l8 6 l8 -6 l8 6 l8 -6 l8 6 l8 -6 l8 6 l8 -6 l8 6" fill="none" stroke="${O.d}" stroke-width="2" opacity=".85"/>`;
+        break;
+      case 'lace':
+        // dantel: göğüste kalp yaka çizgisi, belde inci dizisi, etekte fistolar ve çiçek
+        s += `<path d="M90 ${r1(cy - by + 10)} Q100 ${r1(cy - by + 2)} 110 ${r1(cy - by + 12)} Q120 ${r1(cy - by + 2)} 130 ${r1(cy - by + 10)}" fill="none" stroke="${O.d}" stroke-width="2"/>`;
+        for (let i = -5; i <= 5; i++) s += `<circle cx="${110 + i * 6}" cy="${cy + 6}" r="1.8" fill="#F3EBDD" stroke="${O.d}" stroke-width=".6"/>`;
+        for (let i = -4; i <= 4; i++) s += `<path d="M${102 + i * 13 - 6} ${cy + 34} q6.5 8 13 0" fill="none" stroke="${O.d}" stroke-width="1.6"/><circle cx="${102 + i * 13 + .5}" cy="${cy + 38}" r="1.2" fill="${O.d}"/>`;
+        for (const [x, y] of [[92, cy + 18], [128, cy + 22], [110, cy + 26], [84, cy - 6], [136, cy - 4]]) s += `<path d="M${x - 3} ${y} q3 -4 6 0 q-3 4 -6 0" fill="none" stroke="${O.d}" stroke-width="1"/>`;
+        s += `<circle cx="96" cy="${cy + 8}" r="3.4" fill="#F7D6DE"/><circle cx="91" cy="${cy + 10}" r="3" fill="#F7D6DE"/><circle cx="94" cy="${cy + 13}" r="3" fill="#F7D6DE"/><circle cx="94" cy="${cy + 10}" r="1.6" fill="#E8A9B8"/><ellipse cx="99" cy="${cy + 13}" rx="3.5" ry="1.6" fill="#9CB98A" transform="rotate(30 99 ${cy + 13})"/>`;
+        break;
+      case 'tux':
+        // smokin ceket: beyaz gömlek V'si, saten yakalar, papyon, düğmeler, cep mendili
+        s += `<path d="M98 ${r1(cy - by + 2)} L110 ${cy + 20} L122 ${r1(cy - by + 2)} Z" fill="#FFFFFF"/>`;
+        s += `<path d="M110 ${r1(cy - by + 14)} V${cy + 16}" stroke="#E6E2DA" stroke-width="1"/>`;
+        for (const y of [cy - 18, cy - 8, cy + 2]) s += `<circle cx="110" cy="${y}" r="1.4" fill="#C9C4BA"/>`;
+        s += `<path d="M98 ${r1(cy - by + 2)} L110 ${cy + 20} L101 ${cy + 4} L90 ${r1(cy - by + 8)} Z M122 ${r1(cy - by + 2)} L110 ${cy + 20} L119 ${cy + 4} L130 ${r1(cy - by + 8)} Z" fill="#3B3B47"/>`;
+        s += `<path d="M110 ${r1(cy - by + 7)} L101 ${r1(cy - by + 2)} L101 ${r1(cy - by + 12)} Z M110 ${r1(cy - by + 7)} L119 ${r1(cy - by + 2)} L119 ${r1(cy - by + 12)} Z" fill="#15151A"/><circle cx="110" cy="${r1(cy - by + 7)}" r="2.2" fill="#15151A"/>`;
+        for (const y of [cy + 24, cy + 32]) s += `<circle cx="110" cy="${y}" r="2" fill="#15151A" stroke="#4A4A56" stroke-width=".6"/>`;
+        s += `<path d="M124 ${cy + 4} h12 v3 h-12z" fill="#3B3B47"/><path d="M126 ${cy + 4} l3 -5 l2 4 l2 -4 l2 5z" fill="#FFFFFF"/>`;
         break;
       case 'cardigan':
         s += `<path d="M110 ${r1(cy - by + 2)} L110 ${cy + 32}" stroke="${O.d}" stroke-width="2.5"/>`;
@@ -541,6 +589,13 @@ ${extra}
           s += `<circle cx="${x}" cy="${r1(y)}" r="3" fill="#F2A900"/>`;
         }
         return s;
+      }
+      case 'duvak': {
+        // inci taç + küçük çiçekler (tül arkada çizildi)
+        let t = `<path d="M${r1(110 - w * .62)} ${r1(hT + 12)} Q110 ${r1(hT - 6)} ${r1(110 + w * .62)} ${r1(hT + 12)}" fill="none" stroke="#E8D9B0" stroke-width="3" stroke-linecap="round"/>`;
+        for (let i = -4; i <= 4; i++) { const x = 110 + i * w * .14, y = hT + 4 + Math.abs(i) * Math.abs(i) * .55; t += `<circle cx="${r1(x)}" cy="${r1(y)}" r="${i === 0 ? 4.2 : 2.6}" fill="#FFFDF5" stroke="#E2D3AE" stroke-width=".8"/>`; }
+        for (const dx of [-22, 22]) t += `<circle cx="${110 + dx}" cy="${r1(hT + 8)}" r="4" fill="#F7D6DE"/><circle cx="${110 + dx}" cy="${r1(hT + 8)}" r="1.8" fill="#E8A9B8"/>`;
+        return t;
       }
       case 'kulaklik':
         return `<path d="M${r1(110 - w - 1)} ${r1(hy - 2)} Q110 ${r1(hT - 30)} ${r1(110 + w + 1)} ${r1(hy - 2)}" fill="none" stroke="#3A3D45" stroke-width="7" stroke-linecap="round"/><rect x="${r1(110 - w - 10)}" y="${r1(hy - 14)}" width="16" height="28" rx="7" fill="#E85A6A"/><rect x="${r1(110 + w - 6)}" y="${r1(hy - 14)}" width="16" height="28" rx="7" fill="#E85A6A"/>`;

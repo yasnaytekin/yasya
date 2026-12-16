@@ -229,30 +229,57 @@ struct HomeView: View {
 
 func ago(_ min: Int) -> String { min < 1 ? "şimdi" : min < 60 ? "\(min) dk" : min < 1440 ? "\(min / 60) sa" : "\(min / 1440) gün" }
 
-/// Sağ üstteki polaroid: bugünün fotoğrafı, yoksa sunucudaki kapak fotoğrafı (21 Ekim)
+/// Sağ üstteki polaroid: karşı tarafın bugün attığı fotoğraflar üst üste (en yenisi üstte).
+/// Henüz atmadıysa ilk buluşma fotoğrafı (21 Ekim); attı ama sen atmadıysan kilitli polaroid.
 struct Polaroid: View {
     @EnvironmentObject var m: AppModel
     var body: some View {
-        let shot = todayShot
+        let theirs = (m.summary?.photos?.all ?? []).filter { $0.user == m.partner }
+        let open = theirs.filter { !$0.locked }
+        let locked = !theirs.isEmpty && open.isEmpty
+        let stack = Array(open.suffix(3))
+        ZStack(alignment: .topTrailing) {
+            ForEach(Array(stack.dropLast().enumerated()), id: \.element.uid) { i, p in
+                card(url: p.url, label: " ").rotationEffect(.degrees(i == 0 ? -8 : 10)).offset(x: i == 0 ? -10 : 8, y: 3)
+            }
+            if let top = stack.last {
+                card(url: top.url, label: (top.caption?.isEmpty == false ? top.caption! : "\(m.name(m.partner)) · \(timeOfISO(top.at))"),
+                     badge: (top.reactions ?? []).compactMap(\.e).suffix(3).joined())
+                    .rotationEffect(.degrees(5))
+            } else if locked {
+                card(url: nil, label: "\(m.name(m.partner)) attı", locked: true).rotationEffect(.degrees(5))
+            } else {
+                card(url: "/cover.jpg", label: "21.10.2026").rotationEffect(.degrees(5))
+            }
+            if open.count > 1 {
+                Text("\(open.count) an").font(.pop(10, .heavy)).foregroundStyle(.white).padding(.horizontal, 7).padding(.vertical, 2)
+                    .background(Color.burg, in: Capsule()).offset(x: 6, y: -6)
+            }
+        }
+    }
+
+    func card(url: String?, label: String, locked: Bool = false, badge: String = "") -> some View {
         VStack(spacing: 0) {
-            AsyncImage(url: API.shared.imageURL(shot ?? "/cover.jpg")) { $0.resizable().scaledToFill() } placeholder: {
-                Color.kraft.overlay(Image(systemName: "camera").foregroundStyle(Color.mute))
+            ZStack(alignment: .bottomTrailing) {
+                if locked {
+                    Color.kraft.overlay(VStack(spacing: 3) {
+                        Image(systemName: "lock.fill").foregroundStyle(Color.mute)
+                        Text("Sen de at,\naçılsın").font(.pop(10, .bold)).multilineTextAlignment(.center).foregroundStyle(Color.mute)
+                    })
+                } else {
+                    AsyncImage(url: API.shared.imageURL(url)) { $0.resizable().scaledToFill() } placeholder: {
+                        Color.kraft.overlay(Image(systemName: "camera").foregroundStyle(Color.mute))
+                    }
+                }
+                if !badge.isEmpty { Text(badge).font(.system(size: 11)).padding(.horizontal, 4).background(.white, in: Capsule()).padding(3) }
             }
             .frame(width: 104, height: 112).clipped()
-            Text(shot == nil ? "21.10.2026" : "bugün").font(.pop(11, .medium).italic()).foregroundStyle(Color.ink).frame(height: 22)
+            Text(label).font(.pop(11, .medium).italic()).foregroundStyle(Color.ink).lineLimit(1).frame(width: 104, height: 22)
         }
         .padding(.horizontal, 7).padding(.top, 7)
         .background(.white)
         .overlay(Rectangle().stroke(Color(hex: 0xE3DCCD), lineWidth: 1))
         .overlay(alignment: .top) { Rectangle().fill(Color.leaf.opacity(0.45)).frame(width: 54, height: 18).rotationEffect(.degrees(-7)).offset(y: -9) }
-        .rotationEffect(.degrees(5))
-    }
-}
-
-extension Polaroid {
-    var todayShot: String? {
-        if let p = m.summary?.photos?.of(m.partner), !p.locked, let u = p.url { return u }
-        return m.summary?.photos?.of(m.me)?.url
     }
 }
 

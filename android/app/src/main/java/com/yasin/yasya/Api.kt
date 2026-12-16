@@ -78,7 +78,7 @@ object Api {
         if (item.isNotBlank()) put("item", item); if (amount != null && amount > 0) put("amount", amount); if (place.isNotBlank()) put("place", place)
     })
     suspend fun pet(action: String) = post("/pet/$action")
-    suspend fun steps(n: Int) = post("/steps", JSONObject().put("steps", n).put("source", "android"))
+    suspend fun steps(n: Int, day: String) = post("/steps", JSONObject().put("steps", n).put("day", day).put("force", true).put("source", "android"))
     suspend fun location(lat: Double, lng: Double, acc: Float) = post("/location", JSONObject().put("lat", lat).put("lng", lng).put("accuracy", acc.toDouble()))
     suspend fun device(token: String) = post("/devices", JSONObject().put("token", token).put("kind", "fcm"))
     suspend fun svg(path: String) = raw("GET", path)

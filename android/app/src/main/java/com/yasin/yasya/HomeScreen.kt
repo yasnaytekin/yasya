@@ -102,13 +102,7 @@ val STATUSES = listOf(
                 T("gündür sevgiliyiz", 22, FontWeight.ExtraBold)
                 T("tanışalı ${daysSinceMet()} gün oldu", 13, color = C.mute)
             }
-            val photos = s?.o("photos")
-            val shot = photos?.o(me) ?: photos?.o(partner)
-            val url = if (shot != null && !shot.optBoolean("locked")) Api.image(shot.str("url")) else Api.image("/cover.jpg")
-            Column(Modifier.rotate(4f).width(130.dp).background(Color.White).border(1.dp, C.line).padding(7.dp).tap { go(Route.Foto) }) {
-                AsyncImage(url, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().height(130.dp).background(C.kraft))
-                T(if (shot != null) "bugün" else "21 Ekim", 12, FontWeight.SemiBold, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 4.dp))
-            }
+            PartnerPhotoStack(s?.o("photos"), partner) { go(Route.Foto) }
         }
         // kanepe
         Box(Modifier.padding(top = 16.dp).fillMaxWidth().height(206.dp).clip(RoundedCornerShape(26.dp)).background(C.sage)) {
@@ -202,4 +196,50 @@ fun statusLine(st: org.json.JSONObject): String {
         "yemek" to "yemek yiyecek", "film" to "film izliyor")[st.str("kind")]
     val d = st.str("district")?.let { " · $it" } ?: ""
     return if (verb == null) "$n: ${st.str("text") ?: ""}$d" else "$n $verb$d"
+}
+
+
+/**
+ * Sağ üstteki polaroid: karşı tarafın bugün attığı fotoğraflar üst üste (en yenisi üstte).
+ * Daha atmadıysa ilk buluşma fotoğrafı; attı ama sen atmadıysan kilitli polaroid.
+ */
+@Composable fun PartnerPhotoStack(photos: org.json.JSONObject?, partner: String, open: () -> Unit) {
+    val mine = photos?.a("all")?.objs().orEmpty().filter { it.optString("user") == partner }
+    val open1 = mine.filter { !it.optBoolean("locked") }
+    val locked = mine.isNotEmpty() && open1.isEmpty()
+    val stack = open1.takeLast(3)
+    Box(Modifier.width(150.dp).height(176.dp).tap("ana.foto") { open() }, contentAlignment = Alignment.TopCenter) {
+        val tilts = listOf(-7f, 9f, 4f)
+        // alttakiler (eskiler) hafif kaymış
+        stack.dropLast(1).forEachIndexed { i, p ->
+            Column(Modifier.offset(x = (if (i == 0) -10 else 10).dp, y = 4.dp).rotate(tilts[i]).width(130.dp).background(Color.White).border(1.dp, C.line).padding(7.dp)) {
+                AsyncImage(Api.image(p.str("url")), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().height(130.dp).background(C.kraft))
+                Spacer(Modifier.height(20.dp))
+            }
+        }
+        val top = stack.lastOrNull()
+        Column(Modifier.rotate(4f).width(130.dp).background(Color.White).border(1.dp, C.line).padding(7.dp)) {
+            Box(Modifier.fillMaxWidth().height(130.dp).background(C.kraft), contentAlignment = Alignment.Center) {
+                when {
+                    top != null -> AsyncImage(Api.image(top.str("url")), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    locked -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Filled.Lock, null, tint = C.mute)
+                        T("Sen de at,\naçılsın", 11, FontWeight.Bold, C.mute, align = androidx.compose.ui.text.style.TextAlign.Center)
+                    }
+                    else -> AsyncImage(Api.image("/cover.jpg"), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                }
+                top?.a("reactions")?.objs()?.mapNotNull { it.str("e") }?.takeLast(3)?.takeIf { it.isNotEmpty() }?.let {
+                    T(it.joinToString(""), 12, modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp).clip(RoundedCornerShape(50)).background(Color.White).padding(horizontal = 5.dp))
+                }
+            }
+            val label = when {
+                top != null -> top.str("caption")?.takeIf { it.isNotBlank() } ?: "${nameOf(partner)} · ${timeOf(top.optString("at"))}"
+                locked -> "${nameOf(partner)} attı"
+                else -> "21 Ekim"
+            }
+            T(label, 12, FontWeight.SemiBold, maxLines = 1, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 4.dp))
+        }
+        if (open1.size > 1) T("${open1.size} an", 11, FontWeight.ExtraBold, Color.White,
+            Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-4).dp).clip(RoundedCornerShape(50)).background(C.burg).padding(horizontal = 8.dp, vertical = 2.dp))
+    }
 }

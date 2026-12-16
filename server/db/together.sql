@@ -80,3 +80,15 @@ CREATE TABLE IF NOT EXISTS home_style (
   updated_at TEXT
 );
 INSERT OR IGNORE INTO home_style (id) VALUES (1);
+
+-- Fotoğraflara tepki: emoji ya da kedili GIF (kind: daily | moment)
+CREATE TABLE IF NOT EXISTS photo_reactions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind TEXT NOT NULL,
+  photo_id INTEGER NOT NULL,
+  user TEXT NOT NULL,
+  emoji TEXT,
+  gif TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_reactions_photo ON photo_reactions(kind, photo_id);

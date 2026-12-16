@@ -18,7 +18,17 @@ struct DayPhotos: Codable, Hashable {
         var url: String?
         var caption: String?
         var at: String
+        var width: Int?
+        var height: Int?
+        var reactions: [Reaction]?
         var uid: String { "\(kind)-\(id)" }
+    }
+    struct Reaction: Codable, Hashable {
+        var user: String
+        var emoji: String?
+        var e: String?
+        var gif: String?
+        var gifUrl: String?
     }
     var day: String
     var complete: Bool
@@ -132,6 +142,13 @@ extension API {
         var b: [String: Any] = ["image": jpeg.base64EncodedString(), "width": width, "height": height]
         if let caption, !caption.isEmpty { b["caption"] = caption }
         return try JSONDecoder().decode(DayPhotos.self, from: try await raw("POST", "/photos", body: b))
+    }
+    struct ReactResult: Codable { var added: Bool; var reactions: [DayPhotos.Reaction] }
+    func react(_ p: DayPhotos.Moment, emoji: String? = nil, gif: String? = nil) async throws -> ReactResult {
+        var b: [String: Any] = ["kind": p.kind, "id": p.id]
+        if let emoji { b["emoji"] = emoji }
+        if let gif { b["gif"] = gif }
+        return try JSONDecoder().decode(ReactResult.self, from: try await raw("POST", "/photos/react", body: b))
     }
     func deleteMoment(_ m: DayPhotos.Moment, day: String) async throws {
         if m.kind == "moment" { try await raw("DELETE", "/photos/m/\(m.id)") } else { try await raw("DELETE", "/photos/\(day)") }

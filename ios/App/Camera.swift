@@ -7,7 +7,12 @@ import PhotosUI
 // polaroid çerçeve, flaş, kamera çevirme, galeriden seçme.
 
 struct CameraPicker: View {
-    var done: (UIImage) -> Void
+    var askCaption = false
+    var done: (UIImage, String) -> Void
+    init(done: @escaping (UIImage) -> Void) { self.done = { img, _ in done(img) } }
+    init(caption: Bool, done: @escaping (UIImage, String) -> Void) { askCaption = caption; self.done = done }
+    @State private var caption = ""
+    @FocusState private var captionFocus: Bool
     @Environment(\.dismiss) var dismiss
     @StateObject private var cam = CameraModel()
     @State private var shot: UIImage?
@@ -22,7 +27,7 @@ struct CameraPicker: View {
                 HStack {
                     Button { dismiss() } label: { circle("xmark") }
                     Spacer()
-                    Text(shot == nil ? "anı yakala" : "nasıl olmuş?").font(.pop(15, .heavy)).foregroundStyle(Color.kraft)
+                    Text(shot == nil ? "anı yakala" : (askCaption ? "bir not ekle" : "nasıl olmuş?")).font(.pop(15, .heavy)).foregroundStyle(Color.kraft)
                     Spacer()
                     if shot == nil {
                         Button { cam.flash.toggle() } label: { circle(cam.flash ? "bolt.fill" : "bolt.slash.fill", on: cam.flash) }
@@ -49,8 +54,14 @@ struct CameraPicker: View {
                     .frame(maxWidth: .infinity).aspectRatio(3 / 4, contentMode: .fit)
                     .clipped()
                     HStack {
-                        Text(Date().formatted(.dateTime.day().month(.wide).locale(Locale(identifier: "tr_TR"))))
-                            .font(.pop(14, .semibold)).italic().foregroundStyle(Color.ink)
+                        if shot != nil && askCaption {
+                            // not: polaroidin altına, el yazısı gibi
+                            TextField("not ekle…", text: $caption).font(.pop(15, .semibold).italic()).foregroundStyle(Color.ink)
+                                .focused($captionFocus).submitLabel(.done)
+                        } else {
+                            Text(Date().formatted(.dateTime.day().month(.wide).locale(Locale(identifier: "tr_TR"))))
+                                .font(.pop(14, .semibold)).italic().foregroundStyle(Color.ink)
+                        }
                         Spacer()
                         Image(systemName: "heart.fill").font(.system(size: 12)).foregroundStyle(Color.burg)
                     }
@@ -87,8 +98,8 @@ struct CameraPicker: View {
                                 .frame(maxWidth: .infinity).frame(height: 54)
                                 .foregroundStyle(Color.kraft).overlay(Capsule().stroke(Color.kraft, lineWidth: 2))
                         }
-                        Button { if let shot { done(shot); dismiss() } } label: {
-                            Label("Bunu kullan", systemImage: "checkmark").font(.pop(15, .bold))
+                        Button { if let shot { done(shot, caption.trimmingCharacters(in: .whitespaces)); dismiss() } } label: {
+                            Label(askCaption ? "Gönder" : "Bunu kullan", systemImage: askCaption ? "paperplane.fill" : "checkmark").font(.pop(15, .bold))
                                 .frame(maxWidth: .infinity).frame(height: 54)
                                 .foregroundStyle(.white).background(Color.burg, in: Capsule())
                         }

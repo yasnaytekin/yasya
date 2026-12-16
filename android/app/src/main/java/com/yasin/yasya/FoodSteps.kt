@@ -191,7 +191,11 @@ object StepSync : SensorEventListener {
         var carry = if (p.getString("stepCarryDay", null) == day) p.getInt("stepCarry", 0) else 0
         when {
             lastDay == null -> base = total                                        // ilk kurulum: önceki adımları bilemeyiz
-            lastDay != day -> { base = if (lastTotal in 0..total) lastTotal else 0; carry = 0 }   // gün döndü
+            lastDay != day -> {                                                    // gün döndü: dünün son değerini sakla, bugün sıfırdan
+                val yesterday = (lastTotal - base).coerceAtLeast(0) + carry
+                p.edit().putString("stepPrevDay", lastDay).putInt("stepPrev", yesterday).apply()
+                base = if (lastTotal in 0..total) lastTotal else 0; carry = 0
+            }
             total < lastTotal -> { carry += (lastTotal - base).coerceAtLeast(0); base = 0 }       // telefon yeniden başladı
         }
         today = (total - base).coerceAtLeast(0) + carry
@@ -216,10 +220,28 @@ object StepSync : SensorEventListener {
         }
     }
 
+    /** Bugünün sayısı (kayıtlı gün bugün değilse 0: dünün sayısı asla bugüne yazılmaz) */
+    fun todaySteps(): Int {
+        val p = Store.prefs
+        return if (p.getString("stepDay", null) == LocalDate.now(ISTANBUL).toString()) p.getInt("stepToday", 0) else 0
+    }
+
     suspend fun push(c: Context) {
         start(c)
-        val n = Store.prefs.getInt("stepToday", 0)
-        if (n > 0 && Store.paired) runCatching { Api.steps(n) }
+        readOnce(c)?.let { record(it) }   // önce sayacı oku (gün dönmüşse taban burada yenilenir)
+        sendPending()
+    }
+
+    /** Sunucuya gün belirterek gönder; Android sayacı o günün doğrusu olduğu için azaltabilir (force) */
+    suspend fun sendPending() {
+        if (!Store.paired) return
+        val p = Store.prefs
+        val prevDay = p.getString("stepPrevDay", null)
+        if (prevDay != null) {
+            runCatching { Api.steps(p.getInt("stepPrev", 0), prevDay) }.onSuccess { p.edit().remove("stepPrevDay").apply() }
+        }
+        val day = p.getString("stepDay", null) ?: return
+        if (day == LocalDate.now(ISTANBUL).toString()) runCatching { Api.steps(p.getInt("stepToday", 0), day) }
     }
 
     /** 15 dakikada bir arka planda sayaç okunur: gece yarısı tabanı doğru kalır, adımlar sunucuya gider */
@@ -234,8 +256,7 @@ class StepWorker(ctx: Context, params: androidx.work.WorkerParameters) : android
         if (androidx.core.content.ContextCompat.checkSelfPermission(applicationContext, android.Manifest.permission.ACTIVITY_RECOGNITION)
             != android.content.pm.PackageManager.PERMISSION_GRANTED && android.os.Build.VERSION.SDK_INT >= 29) return Result.success()
         StepSync.readOnce(applicationContext)?.let { StepSync.record(it) }
-        val n = Store.prefs.getInt("stepToday", 0)
-        if (n > 0 && Store.paired) runCatching { Api.steps(n) }
+        StepSync.sendPending()
         return Result.success()
     }
 }

@@ -99,62 +99,40 @@ suspend fun jpegBase64(c: Context, uri: Uri): Triple<String, Int, Int>? = loadBi
 
 @Composable fun PhotoScreen() {
     var today by remember { mutableStateOf<JSONObject?>(null) }
-    var caption by remember { mutableStateOf("") }
     var camera by remember { mutableStateOf(false) }
     var sending by remember { mutableStateOf(false) }
-    var viewing by remember { mutableStateOf<JSONObject?>(null) }
-    val ctx = LocalContext.current
+    var viewing by remember { mutableStateOf<Int?>(null) }
     val scope = rememberCoroutineScope()
     suspend fun load() { runCatching { today = Api.obj("/photos/today") } }
     LaunchedEffect(Unit) { load() }
-    fun send(j: Triple<String, Int, Int>) {
+    fun send(j: Triple<String, Int, Int>, caption: String) {
         sending = true
         scope.launch {
             val first = today?.o(Model.me) == null
             runCatching { Api.post("/photos", JSONObject().put("image", j.first).put("width", j.second).put("height", j.third).put("caption", caption)) }
                 .onSuccess { Model.notice = if (first) "Günün fotoğrafı gönderildi" else "Yeni an paylaşıldı"; Sounds.chime() }
                 .onFailure { Model.error = it.message }
-            caption = ""; sending = false; load(); Model.refresh()
+            sending = false; load(); Model.refresh()
         }
     }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) scope.launch { jpegBase64(ctx, uri)?.let { send(it) } }
-    }
+    // çek → not ekle → gönder (iOS'taki ile aynı sıra); galeri de kameranın içinde
     if (camera) {
         androidx.compose.ui.window.Dialog(onDismissRequest = { camera = false },
             properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-            YasyaCamera(onClose = { camera = false }) { bmp -> camera = false; scope.launch { send(bmp.toJpegBase64()) } }
+            YasyaCamera(onClose = { camera = false }) { bmp, caption -> camera = false; scope.launch { send(bmp.toJpegBase64(), caption) } }
         }
     }
-    viewing?.let { p ->
-        androidx.compose.ui.window.Dialog(onDismissRequest = { viewing = null }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-            Box(Modifier.fillMaxSize().background(Color.Black)) {
-                AsyncImage(Api.image(p.str("url")), null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
-                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    CircleButton(Icons.Filled.Close, bg = Color.White.copy(alpha = 0.15f), fg = Color.White) { viewing = null }
-                    Spacer(Modifier.weight(1f))
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) { T(nameOf(p.str("user")), 14, FontWeight.ExtraBold, Color.White); T(timeOf(p.optString("at")), 11, color = Color.White) }
-                    Spacer(Modifier.weight(1f))
-                    if (p.str("user") == Model.me) CircleButton(Icons.Filled.Delete, bg = Color.White.copy(alpha = 0.15f), fg = Color.White) {
-                        val path = if (p.str("kind") == "moment") "/photos/m/${p.optInt("id")}" else "/photos/${today?.str("day")}"
-                        viewing = null
-                        Model.run(done = "Fotoğraf silindi") { Api.raw("DELETE", path); load() }
-                    } else Spacer(Modifier.size(40.dp))
-                }
-                p.str("caption")?.takeIf { it.isNotBlank() }?.let {
-                    T(it, 15, FontWeight.SemiBold, Color.White, Modifier.align(Alignment.BottomCenter).padding(bottom = 40.dp)
-                        .clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 16.dp, vertical = 10.dp))
-                }
-            }
-        }
-    }
+    val all = today?.a("all")?.objs().orEmpty()
+    viewing?.let { i -> PhotoViewer(all, i, today?.str("day"), onClose = { viewing = null }) { scope.launch { load(); Model.refresh() } } }
+    fun open(p: JSONObject?) { if (p != null && !p.optBoolean("locked")) viewing = all.indexOfFirst { it.optInt("id") == p.optInt("id") && it.optString("kind") == p.optString("kind") }.takeIf { it >= 0 } }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         T("Günün fotoğrafı", 28, FontWeight.ExtraBold)
         T("İkiniz de atınca ikisi yan yana açılır. Sonra gün boyu istediğiniz kadar an paylaşın.", 13, color = C.mute)
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(C.kraft).padding(vertical = 18.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
             listOf(Model.me to -4f, Model.partner to 3f).forEach { (u, r) ->
                 val shot = today?.o(u)
-                Column(Modifier.rotate(r).width(140.dp).background(Color.White).padding(7.dp)) {
+                val item = all.firstOrNull { it.optString("user") == u && it.optString("kind") == "daily" }
+                Column(Modifier.rotate(r).width(140.dp).background(Color.White).padding(7.dp).tap("foto.polaroid") { open(item) }) {
                     Box(Modifier.fillMaxWidth().height(150.dp).background(C.paper), contentAlignment = Alignment.Center) {
                         when {
                             shot != null && !shot.optBoolean("locked") -> AsyncImage(Api.image(shot.str("url")), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -167,16 +145,18 @@ suspend fun jpegBase64(c: Context, uri: Uri): Triple<String, Int, Int>? = loadBi
             }
         }
         // bugünün bütün anları
-        val all = today?.a("all")?.objs().orEmpty()
         if (all.size > 2 || all.any { it.str("kind") == "moment" }) {
             T("Bugünün anları · ${all.size}", 13, FontWeight.ExtraBold, C.brown)
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 all.forEach { p ->
                     val locked = p.optBoolean("locked")
-                    Column(Modifier.width(92.dp).background(Color.White).padding(5.dp).tap("foto.an") { if (!locked) viewing = p }) {
+                    Column(Modifier.width(92.dp).background(Color.White).padding(5.dp).tap("foto.an") { open(p) }) {
                         Box(Modifier.fillMaxWidth().height(100.dp).background(C.kraft), contentAlignment = Alignment.Center) {
                             if (!locked) AsyncImage(Api.image(p.str("url")), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                             else Icon(Icons.Filled.Lock, null, tint = C.mute)
+                            val n = p.a("reactions").length()
+                            if (n > 0) T(p.a("reactions").objs().mapNotNull { it.str("e") ?: "🐱" }.takeLast(3).joinToString(""), 12,
+                                modifier = Modifier.align(Alignment.BottomEnd).padding(3.dp).clip(RoundedCornerShape(50)).background(Color.White).padding(horizontal = 4.dp))
                         }
                         Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(6.dp).clip(CircleShape).background(C.of(p.optString("user")))); Spacer(Modifier.width(4.dp))
@@ -186,14 +166,8 @@ suspend fun jpegBase64(c: Context, uri: Uri): Triple<String, Int, Int>? = loadBi
                 }
             }
         }
-        OutlinedTextField(caption, { caption = it.take(120) }, label = { T("Not (isteğe bağlı)", 12) }, modifier = Modifier.fillMaxWidth())
         val first = today?.o(Model.me) == null
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Pill(if (sending) "Gönderiliyor…" else if (first) "Fotoğraf çek" else "Yeni an çek", icon = Icons.Filled.PhotoCamera, modifier = Modifier.weight(1f)) { if (!sending) camera = true }
-            Pill("Galeri", bg = C.kraft, fg = C.ink, icon = Icons.Filled.Photo, modifier = Modifier.width(120.dp)) {
-                if (!sending) pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-            }
-        }
+        Pill(if (sending) "Gönderiliyor…" else if (first) "Fotoğraf çek" else "Yeni an çek", icon = Icons.Filled.PhotoCamera, modifier = Modifier.fillMaxWidth()) { if (!sending) camera = true }
         Spacer(Modifier.height(20.dp))
     }
 }
