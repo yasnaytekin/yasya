@@ -67,7 +67,7 @@ fun Modifier.tap(name: String? = null, sound: Boolean = true, onClick: () -> Uni
 @Composable fun OutlinePill(text: String, selected: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(modifier.height(46.dp).clip(RoundedCornerShape(50)).background(if (selected) C.leaf else Color.White)
         .border(BorderStroke(if (selected) 0.dp else 2.dp, C.ink), RoundedCornerShape(50)).tap(onClick = onClick), contentAlignment = Alignment.Center) {
-        T(text, 14, FontWeight.Bold, if (selected) Color.White else C.ink)
+        T(text, if (text.length > 10) 12 else 14, FontWeight.Bold, if (selected) Color.White else C.ink)
     }
 }
 

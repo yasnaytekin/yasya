@@ -39,21 +39,10 @@ struct RootView: View {
                 .onOpenURL { url in
                     guard url.scheme == "yasya", let h = url.host else { return }
                     Tracker.shared.widgetOpened(h)
-                    path = NavigationPath()
-                    switch h {
-                    case "foto": path.append(Route.foto)
-                    case "ajanda": path.append(Route.ajanda)
-                    case "misir": path.append(Route.pet)
-                    case "anilar": path.append(Route.anilar)
-                    case "pasaport": path.append(Route.pasaport)
-                    case "kulup": path.append(Route.kulup)
-                    case "gardirop": path.append(Route.gardirop)
-                    case "film": tab = .film
-                    case "yemek": tab = .yemek
-                    case "adim": tab = .adim
-                    case "harita": tab = .harita
-                    default: tab = .ana
-                    }
+                    open(h)
+                }
+                .task {
+                    if let p = UserDefaults.standard.string(forKey: "demoPage") { open(p) }
                 }
             } else {
                 PairView()
@@ -62,6 +51,24 @@ struct RootView: View {
         .alert("Bir sorun var", isPresented: Binding(get: { m.error != nil }, set: { if !$0 { m.error = nil } })) {
             Button("Tamam", role: .cancel) {}
         } message: { Text(m.error ?? "") }
+    }
+
+    func open(_ h: String) {
+        path = NavigationPath()
+        switch h {
+        case "foto": path.append(Route.foto)
+        case "ajanda": path.append(Route.ajanda)
+        case "misir": path.append(Route.pet)
+        case "anilar": path.append(Route.anilar)
+        case "pasaport": path.append(Route.pasaport)
+        case "kulup": path.append(Route.kulup)
+        case "gardirop": path.append(Route.gardirop)
+        case "film": tab = .film
+        case "yemek": tab = .yemek
+        case "adim": tab = .adim
+        case "harita": tab = .harita
+        default: tab = .ana
+        }
     }
 
     @ViewBuilder var content: some View {
@@ -191,7 +198,7 @@ struct HomeView: View {
                         DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { if sent == k { withAnimation { sent = nil } } }
                         m.run(done: "\(m.dative(m.partner)) gönderildi: \(k.title)", sound: false) { try await API.shared.poke(k) }
                     } label: {
-                        Text(k.title).font(.pop(14, .bold)).lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity).frame(height: 46)
+                        Text(k.title).font(.pop(14, .bold)).lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 8).frame(maxWidth: .infinity).frame(height: 46)
                             .foregroundStyle(on ? .white : Color.ink)
                             .background(on ? Color.leaf : .white, in: Capsule())
                             .overlay(Capsule().stroke(Color.ink, lineWidth: on ? 0 : 1.5))

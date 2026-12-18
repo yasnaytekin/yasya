@@ -22,8 +22,9 @@ xcrun simctl launch "$DEV" $BID -demoServer http://127.0.0.1:8080 -demoToken "$T
 sleep 20
 xcrun simctl io "$DEV" screenshot ../shots-ios/sayfa-ana.png
 for page in harita yemek adim film misir ajanda foto anilar pasaport kulup gardirop; do
-  xcrun simctl openurl "$DEV" "yasya://$page"
-  sleep 8
+  xcrun simctl terminate "$DEV" $BID || true
+  xcrun simctl launch "$DEV" $BID -demoServer http://127.0.0.1:8080 -demoToken "$TOK" -demoMe yasin -demoPage $page
+  sleep 12
   xcrun simctl io "$DEV" screenshot ../shots-ios/sayfa-$page.png
 done
 ls -la ../shots-ios
