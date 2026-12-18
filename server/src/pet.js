@@ -33,6 +33,7 @@ const EFFECTS = {
   film_night:   { happiness: +30, energy: -5 },
   walk_1k:      { energy: +2, happiness: +1 }, // her 1000 adımda
   together:     { happiness: +25 },         // birlikte bir yerde 20+ dk
+  toy:          { happiness: +3, energy: -1 }, // odadaki eşyayla oyna
 };
 function apply(action, user = null, times = 1) {
   const e = EFFECTS[action]; if (!e) throw Object.assign(new Error('Geçersiz eylem'), { status: 400 });

@@ -47,7 +47,7 @@ function db() {
     if (fs.existsSync(p)) _db.exec(fs.readFileSync(p, 'utf8'));
   }
   // sonradan eklenen sütunlar (varsa hata verir, yok sayılır)
-  for (const sql of ['ALTER TABLE food_logs ADD COLUMN lat REAL', 'ALTER TABLE food_logs ADD COLUMN lng REAL', 'ALTER TABLE food_logs ADD COLUMN item TEXT', "ALTER TABLE cat_profiles ADD COLUMN pose TEXT DEFAULT 'otur'"]) { try { _db.exec(sql); } catch {} }
+  for (const sql of ['ALTER TABLE food_logs ADD COLUMN lat REAL', 'ALTER TABLE food_logs ADD COLUMN lng REAL', 'ALTER TABLE food_logs ADD COLUMN item TEXT', "ALTER TABLE cat_profiles ADD COLUMN pose TEXT DEFAULT 'otur'", 'ALTER TABLE room_items ADD COLUMN x REAL', 'ALTER TABLE room_items ADD COLUMN y REAL', 'ALTER TABLE room_items ADD COLUMN flip INTEGER DEFAULT 0', 'ALTER TABLE room_items ADD COLUMN variant INTEGER DEFAULT 0', 'ALTER TABLE room_items ADD COLUMN placed INTEGER DEFAULT 1']) { try { _db.exec(sql); } catch {} }
   return _db;
 }
 const q = (sql, ...a) => db().prepare(sql).all(...a).map(r => ({ ...r }));

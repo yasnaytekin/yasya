@@ -24,6 +24,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -173,67 +174,41 @@ import java.time.format.DateTimeFormatter
 // ---------------------------------------------------------------- MISIR'IN ODASI
 
 @Composable fun PetScreen() {
-    var room by remember { mutableStateOf<JSONObject?>(null) }
-    val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) { runCatching { room = Api.obj("/room") } }
     val p = Model.summary?.o("pet")
     var editing by remember { mutableStateOf(false) }
-    if (editing) PetEditDialog(p) { editing = false }
-    val spots = mapOf("saksi" to listOf(118f, 236f, 46f, 42f), "akvaryum" to listOf(4f, 226f, 76f, 68f), "hamak" to listOf(170f, 150f, 66f, 60f), "projeksiyon" to listOf(206f, 292f, 64f, 58f))
-    val icons = mapOf("kedi_agaci" to R.drawable.item_kedi_agaci, "saksi" to R.drawable.item_saksi, "akvaryum" to R.drawable.item_akvaryum, "hamak" to R.drawable.item_hamak, "projeksiyon" to R.drawable.item_projeksiyon)
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    var reload by remember { mutableStateOf(0) }
+    if (editing) PetEditDialog(p) { editing = false; reload++ }
+    val scope = rememberCoroutineScope()
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             T("${p?.str("name") ?: "Rıfkıcan"}'ın odası", 24, FontWeight.ExtraBold, maxLines = 1); Spacer(Modifier.width(8.dp))
             CircleButton(Icons.Filled.Edit, size = 32.dp) { editing = true }
             Spacer(Modifier.weight(1f))
-            Row(Modifier.clip(RoundedCornerShape(50)).background(C.kraft).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Pets, null, tint = C.brown, modifier = Modifier.size(14.dp)); Spacer(Modifier.width(4.dp)); T("${room?.optInt("pati") ?: 0}", 13, FontWeight.ExtraBold, C.brown)
-            }
-        }
-        BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(358f / 400f).clip(RoundedCornerShape(26.dp))) {
-            val s = maxWidth.value / 358f
-            Image(painterResource(R.drawable.room), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
-            AsyncImage(Api.image("/cover.jpg"), null, contentScale = ContentScale.Crop, modifier = Modifier.offset((192 * s).dp, (46 * s).dp).size((58 * s).dp, (64 * s).dp))
-            room?.a("items")?.objs()?.filter { it.optBoolean("owned") && spots.containsKey(it.optString("key")) }?.forEach { it ->
-                val r = spots.getValue(it.optString("key"))
-                Image(painterResource(icons.getValue(it.optString("key"))), null, Modifier.offset((r[0] * s).dp, (r[1] * s).dp).size((r[2] * s).dp, (r[3] * s).dp))
-            }
-            CatImage("pet", (141 * s).dp, Modifier.offset((116 * s).dp, ((400 - 26 - 141) * s).dp).width((136 * s).dp).tap("misir.sev") { Model.run(done = "Sevildi, mırladı") { Api.pet("pet") } })
-            listOf(Triple("Oyna", "play", listOf(212f, 222f)), Triple("Mama", "feed", listOf(266f, 320f)), Triple("Uyut", "sleep", listOf(12f, 286f))).forEach { (t, a, xy) ->
-                Box(Modifier.offset((xy[0] * s).dp, (xy[1] * s).dp).clip(RoundedCornerShape(50)).background(Color.White).border(1.5.dp, C.ink, RoundedCornerShape(50))
-                    .tap("misir.$a") { Model.run(done = mapOf("feed" to "Mama verildi", "play" to "Oynadınız", "sleep" to "Uykuya daldı")[a]) { Api.pet(a) } }.padding(horizontal = 12.dp, vertical = 6.dp)) { T(t, 12, FontWeight.Bold) }
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            listOf(Triple("Tokluk", "hunger", Color(0xFF9A6B43)), Triple("Mutluluk", "happiness", C.burg), Triple("Enerji", "energy", C.leaf)).forEach { (t, k, col) ->
-                Column(Modifier.weight(1f)) {
-                    Row { T(t, 11, FontWeight.Bold); Spacer(Modifier.weight(1f)); T("${p?.optInt(k) ?: 0}", 11, FontWeight.Bold) }
-                    Bar((p?.optInt(k) ?: 0) / 100f, col)
-                }
-            }
-        }
-        T(p?.str("mood") ?: "", 13, FontWeight.Bold, C.burg)
-        T("Odayı süsle", 16, FontWeight.ExtraBold)
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            room?.a("items")?.objs()?.forEach { it ->
-                val owned = it.optBoolean("owned")
-                Column(Modifier.width(108.dp).clip(RoundedCornerShape(16.dp)).background(Color.White).border(BorderStroke(if (owned) 2.dp else 1.5.dp, if (owned) C.leaf else C.line), RoundedCornerShape(16.dp))
-                    .tap("oda.${it.optString("key")}") {
-                        if (!owned) scope.launch { runCatching { room = JSONObject(Api.post("/room/buy", JSONObject().put("key", it.optString("key")))) }.onFailure { e -> Model.error = e.message } }
-                    }.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    icons[it.optString("key")]?.let { r -> Image(painterResource(r), null, Modifier.size(64.dp, 58.dp)) }
-                    T(it.optString("name"), 12, FontWeight.Bold)
-                    T(if (owned) "Odada" else "${it.optInt("price")} pati", 11, FontWeight.Bold, if (owned) C.darkLeaf else C.brown)
-                }
-            }
-        }
-        T("Pati kazan: ${room?.str("earn") ?: ""}", 11, color = C.mute)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            T("Uygulama sesleri", 14, FontWeight.Bold); Spacer(Modifier.weight(1f))
             var on by remember { mutableStateOf(Store.sounds) }
-            Switch(on, { on = it; Store.sounds = it; if (it) Sounds.chime() }, colors = SwitchDefaults.colors(checkedTrackColor = C.leaf))
+            CircleButton(if (on) Icons.Filled.VolumeUp else Icons.Filled.VolumeOff, size = 32.dp) { on = !on; Store.sounds = on; if (on) Sounds.chime() }
         }
-        Spacer(Modifier.height(30.dp))
+        val url = Api.image("/pet/room.html")
+        if (url != null) key(reload) {
+            AndroidView(modifier = Modifier.fillMaxWidth().weight(1f), factory = { ctx ->
+                android.webkit.WebView(ctx).apply {
+                    settings.javaScriptEnabled = true
+                    settings.domStorageEnabled = true
+                    setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                    addJavascriptInterface(object {
+                        @android.webkit.JavascriptInterface fun post(s: String) {
+                            val o = runCatching { JSONObject(s) }.getOrNull() ?: return
+                            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                when (o.optString("type")) {
+                                    "sound" -> when (o.optString("name")) { "pop" -> Sounds.pop(); "chime" -> Sounds.chime(); else -> Sounds.tap() }
+                                    "changed" -> scope.launch { Model.refresh() }
+                                }
+                            }
+                        }
+                    }, "YasyaNative")
+                    loadUrl(url)
+                }
+            })
+        }
     }
 }
 

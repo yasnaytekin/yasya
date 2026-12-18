@@ -5,156 +5,74 @@ import WebKit
 
 struct PetView: View {
     @EnvironmentObject var m: AppModel
-    @State private var room: RoomInfo?
-    @State private var bounce = false
-    @State private var toast: String?
     @State private var editing = false
-
-    /// Satın alınan eşyaların odadaki yerleri (358×400 çizim koordinatında)
-    static let spots: [String: CGRect] = [
-        "saksi": CGRect(x: 118, y: 236, width: 46, height: 42),
-        "akvaryum": CGRect(x: 4, y: 226, width: 76, height: 68),
-        "hamak": CGRect(x: 170, y: 150, width: 66, height: 60),
-        "projeksiyon": CGRect(x: 206, y: 292, width: 64, height: 58),
-    ]
+    @State private var reload = 0
 
     var body: some View {
         let p = m.summary?.pet
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Text("\(p?.name ?? "Rıfkıcan")'ın odası").font(.pop(26, .heavy)).tracking(-0.6).lineLimit(1).minimumScaleFactor(0.7)
-                    Button { editing = true } label: {
-                        Image(systemName: "pencil").font(.system(size: 14, weight: .bold)).foregroundStyle(Color.ink)
-                            .frame(width: 32, height: 32).background(Color.kraft, in: Circle())
-                    }
-                    Spacer()
-                    HStack(spacing: 4) {
-                        Image(systemName: "pawprint.fill").font(.system(size: 12))
-                        Text("\(room?.pati ?? 0)").font(.pop(13, .heavy))
-                    }
-                    .foregroundStyle(Color.brown).padding(.horizontal, 12).frame(height: 32).background(Color.kraft, in: Capsule())
+        VStack(spacing: 10) {
+            HStack {
+                Text("\(p?.name ?? "Rıfkıcan")'ın odası").font(.pop(26, .heavy)).tracking(-0.6).lineLimit(1).minimumScaleFactor(0.7)
+                Button { editing = true } label: {
+                    Image(systemName: "pencil").font(.system(size: 14, weight: .bold)).foregroundStyle(Color.ink)
+                        .frame(width: 32, height: 32).background(Color.kraft, in: Circle())
                 }
-                .padding(.top, 4)
-
-                scene(p)
-
-                HStack(spacing: 10) {
-                    bar("Tokluk", p?.fullness ?? 0, Color(hex: 0x9A6B43))
-                    bar("Mutluluk", p?.happiness ?? 0, .burg)
-                    bar("Enerji", p?.energy ?? 0, .leaf)
-                }
-                Text(p?.mood ?? "").font(.pop(13, .bold)).foregroundStyle(Color.burg)
-
-                HStack(alignment: .firstTextBaseline) {
-                    Text("Odayı süsle").font(.pop(16, .heavy))
-                    Spacer()
-                    Text("ikinizin patisi ortak").font(.pop(11)).foregroundStyle(Color.mute)
-                }
-                .padding(.top, 6)
-                ScrollView(.horizontal) {
-                    HStack(spacing: 8) { ForEach(room?.items ?? []) { shopCard($0) } }.padding(.vertical, 2)
-                }
-                .scrollIndicators(.hidden)
-                Text("Pati kazan: \(room?.earn ?? "")").font(.pop(11)).foregroundStyle(Color.mute)
+                Spacer()
             }
-            .padding(.horizontal, 16).padding(.bottom, 30)
+            .padding(.horizontal, 16).padding(.top, 4)
+            if let url = API.shared.imageURL("/pet/room.html") {
+                PetRoomWeb(url: url, reload: reload) { msg in
+                    switch msg["type"] as? String {
+                    case "sound":
+                        switch msg["name"] as? String { case "pop": Sound.pop(); case "chime": Sound.chime(); default: Sound.tap() }
+                    case "changed":
+                        Task { await m.refresh() }
+                    default: break
+                    }
+                }
+            }
         }
-        .scrollIndicators(.hidden)
         .background(Color.paper.ignoresSafeArea())
-        .overlay(alignment: .top) {
-            if let toast {
-                Text(toast).font(.pop(13, .bold)).foregroundStyle(.white).padding(.horizontal, 16).frame(height: 38)
-                    .background(Color.ink, in: Capsule()).transition(.move(edge: .top).combined(with: .opacity)).padding(.top, 6)
-            }
-        }
-        .task { await load() }
-        .refreshable { await m.refresh(); await load() }
-        .sheet(isPresented: $editing) { PetEditSheet(current: p).environmentObject(m) }
+        .sheet(isPresented: $editing, onDismiss: { reload += 1 }) { PetEditSheet(current: p).environmentObject(m) }
     }
+}
 
-    func scene(_ p: PetInfo?) -> some View {
-        GeometryReader { g in
-            let s = g.size.width / 358
-            ZStack(alignment: .topLeading) {
-                Image("room").resizable().frame(width: 358 * s, height: 400 * s)
-                // duvardaki çerçevede ilk randevu fotoğrafı
-                AsyncImage(url: API.shared.imageURL("/cover.jpg")) { $0.resizable().scaledToFill() } placeholder: { Color(hex: 0xFBF7EE) }
-                    .frame(width: 58 * s, height: 64 * s).clipped().offset(x: 192 * s, y: 46 * s)
-                ForEach(room?.items.filter { $0.owned && Self.spots[$0.key] != nil } ?? []) { it in
-                    let r = Self.spots[it.key]!
-                    Image("item_\(it.key)").resizable().scaledToFit()
-                        .frame(width: r.width * s, height: r.height * s).offset(x: r.minX * s, y: r.minY * s)
-                }
-                CatImage(key: "pet", height: 141 * s)
-                    .frame(width: 136 * s, height: 141 * s)
-                    .scaleEffect(bounce ? 1.08 : 1, anchor: .bottom)
-                    .offset(x: 116 * s, y: (400 - 26 - 141) * s)
-                    .onTapGesture { act("pet", "Sevildi, mırladı") }
-                hot("Oyna", "circle.circle", x: 212, y: 222, s: s) { act("play", "Oynadınız") }
-                hot("Mama", "fork.knife", x: 266, y: 320, s: s) { act("feed", "Mama verildi") }
-                hot("Uyut", "moon.fill", x: 12, y: 286, s: s) { act("sleep", "Uykuya daldı") }
-            }
-        }
-        .aspectRatio(358 / 400, contentMode: .fit)
-        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-    }
+/// Odanın kendisi sunucudaki sayfada: kedi dolaşır, eşyalarla oynar, konuşur; düzenleme ve dükkân da orada.
+struct PetRoomWeb: UIViewRepresentable {
+    var url: URL
+    var reload: Int
+    var onMessage: ([String: Any]) -> Void
 
-    func hot(_ t: String, _ icon: String, x: CGFloat, y: CGFloat, s: CGFloat, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 4) {
-                Image(systemName: icon).font(.system(size: 12, weight: .bold)).foregroundStyle(Color.leaf)
-                Text(t).font(.pop(12, .bold)).foregroundStyle(Color.ink)
-            }
-            .padding(.horizontal, 10).frame(height: 32)
-            .background(.white, in: Capsule()).overlay(Capsule().stroke(Color.ink, lineWidth: 1.5))
-        }
-        .buttonStyle(.plain)
-        .offset(x: x * s, y: y * s)
+    func makeUIView(context: Context) -> WKWebView {
+        let cfg = WKWebViewConfiguration()
+        cfg.userContentController.add(context.coordinator, name: "yasya")
+        cfg.allowsInlineMediaPlayback = true
+        let w = WKWebView(frame: .zero, configuration: cfg)
+        w.isOpaque = false; w.backgroundColor = .clear; w.scrollView.backgroundColor = .clear
+        w.scrollView.contentInsetAdjustmentBehavior = .never
+        w.load(URLRequest(url: url))
+        context.coordinator.loaded = reload
+        return w
     }
+    func updateUIView(_ w: WKWebView, context: Context) {
+        context.coordinator.onMessage = onMessage
+        if context.coordinator.loaded != reload { context.coordinator.loaded = reload; w.load(URLRequest(url: url)) }
+    }
+    static func dismantleUIView(_ w: WKWebView, coordinator: Coord) {
+        w.configuration.userContentController.removeScriptMessageHandler(forName: "yasya")
+    }
+    func makeCoordinator() -> Coord { Coord(onMessage: onMessage) }
 
-    func bar(_ t: String, _ v: Double, _ c: Color) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack { Text(t).font(.pop(11, .bold)); Spacer(); Text("\(Int(v))").font(.pop(11, .bold)) }
-            Bar(value: v / 100, color: c, track: Color.kraft, height: 8)
+    final class Coord: NSObject, WKScriptMessageHandler {
+        var loaded = 0
+        var onMessage: ([String: Any]) -> Void
+        init(onMessage: @escaping ([String: Any]) -> Void) { self.onMessage = onMessage }
+        func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
+            guard let s = message.body as? String, let d = s.data(using: .utf8),
+                  let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return }
+            onMessage(o)
         }
     }
-
-    func shopCard(_ it: RoomItem) -> some View {
-        Button { buy(it) } label: {
-            VStack(spacing: 2) {
-                Image("item_\(it.key)").resizable().scaledToFit().frame(width: 64, height: 58)
-                Text(it.name).font(.pop(12, .bold)).foregroundStyle(Color.ink)
-                Text(it.owned ? "Odada" : "\(it.price) pati").font(.pop(11, .bold))
-                    .foregroundStyle(it.owned ? Color.darkLeaf : Color.brown)
-                    .padding(.horizontal, 8).padding(.vertical, 2)
-                    .background(it.owned ? Color(hex: 0xDCE8D6) : Color.kraft, in: Capsule())
-            }
-            .padding(8).frame(width: 108)
-            .background(.white, in: RoundedRectangle(cornerRadius: 16))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(it.owned ? Color.leaf : Color(hex: 0xE3DCCD), lineWidth: it.owned ? 2 : 1.5))
-        }
-        .buttonStyle(.plain)
-        .disabled(it.owned)
-    }
-
-    func act(_ action: String, _ msg: String) {
-        withAnimation(.spring(response: 0.25, dampingFraction: 0.4)) { bounce = true }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { withAnimation { bounce = false } }
-        show(msg)
-        m.run { try await API.shared.feedPet(action) }
-    }
-    func buy(_ it: RoomItem) {
-        Task {
-            do { room = try await API.shared.buyRoomItem(it.key); show("\(it.name) odaya kondu") }
-            catch { show(error.localizedDescription) }
-        }
-    }
-    func show(_ t: String) {
-        withAnimation { toast = t }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) { withAnimation { if toast == t { toast = nil } } }
-    }
-    func load() async { room = (try? await API.shared.room()) ?? room }
 }
 
 // MARK: - Gardırop

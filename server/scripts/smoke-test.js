@@ -135,9 +135,23 @@ async function call(tok, method, p, body) {
 
   console.log('Oda, birlikte yemek, film geçmişi');
   r = await call(a, 'GET', '/room');
-  ok(r.status === 200 && typeof r.body.pati === 'number' && r.body.items.length === 5, 'oda ve pati', r.body);
+  ok(r.status === 200 && typeof r.body.pati === 'number' && r.body.items.length >= 30, 'oda ve pati', r.body);
   r = await call(a, 'POST', '/room/buy', { key: 'saksi' });
   ok(r.status === 200 ? r.body.items.find(i => i.key === 'saksi').owned : r.status === 400, 'saksı alımı (ya da yetersiz pati)', r.body);
+  r = await call(a, 'POST', '/room/layout', { items: [{ key: 'kedi_agaci', x: 120, y: 330, flip: 1, variant: 2, placed: 1 }, { key: 'yatak', placed: 0 }] });
+  ok(r.status === 200 && r.body.items.find(i => i.key === 'kedi_agaci').x === 120 && r.body.items.find(i => i.key === 'yatak').placed === false, 'oda yerleşimi kaydedildi', r.body);
+  r = await call(a, 'POST', '/room/style', { wall: 'krem' });
+  ok(r.status === 200 && r.body.style.wall === 'krem', 'duvar teması', r.body);
+  r = await call(a, 'POST', '/room/style', { floor: 'cim' });
+  ok(r.status === 400, 'alınmamış zemin seçilemez', r.body);
+  r = await call(a, 'POST', '/room/play', { key: 'kedi_agaci' });
+  ok(r.status === 200 && r.body.pet && r.body.counted === true, 'eşyayla oynama', r.body);
+  r = await call(a, 'POST', '/room/play', { key: 'kedi_agaci' });
+  ok(r.status === 200 && r.body.counted === false, 'eşya oyunu 2 dk bekler', r.body);
+  r = await call(a, 'GET', '/pet/room/state');
+  ok(r.status === 200 && r.body.names.me === 'Asya' && r.body.pet.fur, 'oda durumu', r.body);
+  r = await call(a, 'GET', '/pet/room.html');
+  ok(r.status === 200 && String(r.body).includes('PetRoom.boot()') && !String(r.body).includes('</script>\'<'), 'oda sayfası', String(r.body).slice(0, 80));
   r = await call(y, 'POST', '/pet/sleep');
   ok(r.status === 200 && r.body.energy >= 0, 'Mısır uyudu', r.body);
   const before = (await call(a, 'GET', '/food/stats?days=7')).body.togetherMeals;

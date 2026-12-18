@@ -26,7 +26,7 @@ struct AjandaView: View {
         Screen(title: "Ajanda") {
             countdown
             HStack {
-                Text(month.formatted(.dateTime.month(.wide).year().locale(Locale(identifier: "tr_TR"))).capitalized(with: Locale(identifier: "tr_TR")))
+                Text(month.formatted(Date.FormatStyle(locale: Locale(identifier: "tr_TR"), calendar: cal, timeZone: cal.timeZone).month(.wide).year()).capitalized(with: Locale(identifier: "tr_TR")))
                     .font(.pop(18, .heavy))
                 Spacer()
                 arrow("chevron.left", -1); arrow("chevron.right", 1)
