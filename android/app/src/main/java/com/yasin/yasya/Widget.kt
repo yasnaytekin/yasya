@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.Image
@@ -21,6 +22,7 @@ import androidx.glance.action.actionParametersOf
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.LinearProgressIndicator
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.action.actionStartActivity
@@ -97,6 +99,19 @@ private suspend fun remote(c: Context, url: String?, maxW: Int = 180, cache: Boo
 @Composable private fun NotPaired() = Box(GlanceModifier.fillMaxSize().background(W.paper).cornerRadius(22.dp), contentAlignment = Alignment.Center) {
     Tx("Yasya'yı açıp eşleş", 12.sp, W.mute, bold = false, center = true)
 }
+/** Haber ver simgeleri (iPhone'daki SF Symbols karşılığı, res/drawable/ic_st_*) */
+private val ST_ICON = mapOf("uyuyorum" to R.drawable.ic_st_uyuyorum, "uyandim" to R.drawable.ic_st_uyandim, "okula_gidiyorum" to R.drawable.ic_st_okula_gidiyorum,
+    "okuldan_donuyorum" to R.drawable.ic_st_okuldan_donuyorum, "eve_geldim" to R.drawable.ic_st_eve_geldim, "yemek" to R.drawable.ic_st_yemek, "film" to R.drawable.ic_st_film)
+private val ST_TITLE = mapOf("uyuyorum" to "Uyuyorum", "uyandim" to "Uyandım", "okula_gidiyorum" to "Okula gidiyorum", "okuldan_donuyorum" to "Okuldan dönüyorum",
+    "eve_geldim" to "Eve/yurda geldim", "yemek" to "Yemek yiyeceğim", "film" to "Film izliyorum")
+@Composable private fun Ico(res: Int, size: Dp, tint: Color = W.ink) =
+    Image(ImageProvider(res), null, GlanceModifier.size(size), colorFilter = ColorFilter.tint(cp(tint)))
+@Composable private fun IconCircle(res: Int, bg: Color, action: Action, size: Dp = 26.dp) =
+    Box(GlanceModifier.size(size).cornerRadius(size / 2).background(bg).clickable(action), contentAlignment = Alignment.Center) { Ico(res, size * 0.55f) }
+@Composable private fun WBar(v: Float, c: Color, track: Color, h: Dp = 6.dp) =
+    LinearProgressIndicator(v.coerceIn(0f, 1f), GlanceModifier.fillMaxWidth().height(h).cornerRadius(h / 2), color = cp(c), backgroundColor = cp(track))
+private fun agoText(m: Int) = if (m < 1) "şimdi" else if (m < 60) "$m dk" else if (m < 1440) "${m / 60} sa" else "${m / 1440} gün"
+private fun trNum(n: Int) = String.format(TR, "%,d", n)
 private fun statusOf(ps: JSONObject?) = if (ps != null && ps.optBoolean("fresh")) statusLine(ps) else null
 private fun weightLabel(s: JSONObject?, u: String, k: String) = s?.o("cats")?.o(u)?.o("weights")?.o(k)?.str("label") ?: ""
 
@@ -153,74 +168,105 @@ class BigWidget : GlanceAppWidget() {
         provideContent {
             if (s == null) { NotPaired(); return@provideContent }
             Column(GlanceModifier.fillMaxSize().background(W.paper).cornerRadius(24.dp).padding(10.dp)) {
-                // durum satırı
+                // durum satırı: karşı tarafın haberi + simgeli haber ver düğmeleri (iPhone'daki gibi)
+                val mineK = s.o("status")?.o("me")?.takeIf { it.optBoolean("fresh") }?.str("kind")
                 Row(GlanceModifier.fillMaxWidth().height(30.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Tx(statusOf(s.o("status")?.o("partner")) ?: "${daysTogether()} gündür birlikte", 12.sp, modifier = GlanceModifier.defaultWeight())
-                    listOf("uyuyorum" to "Uyu", "uyandim" to "Uyan", "okula_gidiyorum" to "Okul", "yemek" to "Yemek").forEach { (k, t) ->
-                        val on = s.o("status")?.o("me")?.str("kind") == k
-                        Spacer(GlanceModifier.width(4.dp)); Pill(t, if (on) W.pink else W.kraft, W.ink, status(k), GlanceModifier.width(44.dp), 26.dp, 9.sp)
+                    val ps = s.o("status")?.o("partner")?.takeIf { it.optBoolean("fresh") }
+                    Row(GlanceModifier.defaultWeight().clickable(open(context, "ana")), verticalAlignment = Alignment.CenterVertically) {
+                        ST_ICON[ps?.str("kind")]?.let { Ico(it, 13.dp, W.burg); Spacer(GlanceModifier.width(4.dp)) }
+                        Tx(statusOf(ps) ?: "${daysTogether()} gündür birlikte", 12.sp)
+                    }
+                    Row {
+                        listOf("uyuyorum", "uyandim", "okula_gidiyorum", "okuldan_donuyorum", "eve_geldim", "yemek").forEach { k ->
+                            Box(GlanceModifier.padding(start = 3.dp)) { IconCircle(ST_ICON.getValue(k), if (k == mineK) Color(0xFFF4DDE3) else W.kraft, status(k), 25.dp) }
+                        }
                     }
                 }
                 Spacer(GlanceModifier.height(6.dp))
                 // günün fotoğrafı
-                Row(GlanceModifier.fillMaxWidth().height(64.dp).background(W.kraft).cornerRadius(16.dp).padding(6.dp).clickable(open(context, "foto")), verticalAlignment = Alignment.CenterVertically) {
-                    Column(GlanceModifier.background(Color.White).padding(3.dp)) { Pic(myPhoto, 44.dp, 40.dp, W.paper, 2.dp); Tx(nameOf(me).uppercase(TR), 7.sp, W.leaf) }
+                Row(GlanceModifier.fillMaxWidth().height(70.dp).background(W.kraft).cornerRadius(16.dp).padding(horizontal = 10.dp).clickable(open(context, "foto")), verticalAlignment = Alignment.CenterVertically) {
+                    Column(GlanceModifier.background(Color.White).padding(start = 4.dp, end = 4.dp, top = 4.dp)) { Pic(myPhoto, 46.dp, 40.dp, W.paper, 0.dp); Tx(nameOf(me).uppercase(TR), 8.sp, C.of(me)) }
                     Spacer(GlanceModifier.width(4.dp))
-                    Column(GlanceModifier.background(Color.White).padding(3.dp)) { Pic(theirPhoto, 44.dp, 40.dp, W.paper, 2.dp); Tx(nameOf(pa).uppercase(TR), 7.sp, W.burg) }
+                    Column(GlanceModifier.background(Color.White).padding(start = 4.dp, end = 4.dp, top = 4.dp)) { Pic(theirPhoto, 46.dp, 40.dp, W.paper, 0.dp); Tx(nameOf(pa).uppercase(TR), 8.sp, C.of(pa)) }
                     Spacer(GlanceModifier.width(8.dp))
                     Column(GlanceModifier.defaultWeight()) {
                         Tx("GÜNÜN FOTOĞRAFI", 9.sp, W.brown)
-                        Tx(when { myPhoto != null && theirPhoto != null -> "İkiniz de attınız"; myPhoto != null -> "Seninki hazır, ${nameOf(pa)} bekleniyor"; else -> "Bugünün fotoğrafını at" }, 11.sp, maxLines = 2)
+                        val mineP = photos?.o(me) != null; val theirP = photos?.o(pa) != null
+                        Tx(when { mineP && theirP -> "Bugünün kolajı tamam"; theirP -> "${nameOf(pa)} attı, sıra sende"; mineP -> "Seninki hazır, ${nameOf(pa)} bekleniyor"; else -> "Bugün henüz fotoğraf yok" }, 12.sp, maxLines = 2)
                     }
+                    Box(GlanceModifier.size(40.dp).cornerRadius(20.dp).background(W.burg), contentAlignment = Alignment.Center) { Ico(R.drawable.ic_st_kamera, 20.dp, Color.White) }
                 }
-                Spacer(GlanceModifier.height(6.dp))
+                Spacer(GlanceModifier.height(8.dp))
                 Row(GlanceModifier.fillMaxWidth().defaultWeight()) {
-                    // adım
-                    Column(GlanceModifier.defaultWeight().fillMaxHeight().background(W.ink).cornerRadius(16.dp).padding(8.dp).clickable(open(context, "adim"))) {
-                        Tx("ADIM · BUGÜN", 9.sp, W.kraft)
-                        val st = s.o("steps")?.o("today")
-                        Row { Tx("Yasin", 11.sp, Color.White, modifier = GlanceModifier.defaultWeight()); Tx("${st?.optInt("yasin") ?: 0}", 11.sp, Color.White) }
-                        Row { Tx("Asya", 11.sp, Color.White, modifier = GlanceModifier.defaultWeight()); Tx("${st?.optInt("asya") ?: 0}", 11.sp, Color.White) }
+                    // adım: çubuklu iki satır, önde olanın kedisi
+                    val st = s.o("steps")?.o("today"); val ay = st?.optInt("asya") ?: 0; val ys = st?.optInt("yasin") ?: 0; val mx = maxOf(ay, ys, 1).toFloat()
+                    Column(GlanceModifier.defaultWeight().fillMaxHeight().background(W.ink).cornerRadius(16.dp).padding(horizontal = 10.dp, vertical = 8.dp).clickable(open(context, "adim"))) {
+                        Tx("ADIM · BUGÜN", 9.sp, Color(0xFFCDBFAE))
+                        Spacer(GlanceModifier.height(4.dp))
+                        listOf(Triple("Yasin", ys, Color(0xFFE8A75A)), Triple("Asya", ay, Color(0xFFE39AAE))).forEach { (n, v, c) ->
+                            Column(GlanceModifier.fillMaxWidth().padding(bottom = 5.dp)) {
+                                Row(GlanceModifier.fillMaxWidth().padding(bottom = 3.dp)) { Tx(n, 11.sp, Color.White, modifier = GlanceModifier.defaultWeight()); Tx(trNum(v), 11.sp, Color.White) }
+                                WBar(v / mx, c, Color(0xFF4A3B34))
+                            }
+                        }
                         Spacer(GlanceModifier.defaultWeight())
-                        Row(verticalAlignment = Alignment.Bottom) {
-                            val gap = kotlin.math.abs((st?.optInt("yasin") ?: 0) - (st?.optInt("asya") ?: 0))
-                            Tx("${nameOf(leader)} $gap önde", 9.sp, W.kraft, bold = false, modifier = GlanceModifier.defaultWeight(), maxLines = 2); CatPic(stepCat, 34.dp)
+                        Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                            val lead = if (ay == ys) (if (ay == 0) "Henüz kimse yürümedi" else "Berabere") else "${if (ay > ys) "Asya" else "Yasin"} ${trNum(kotlin.math.abs(ay - ys))} adım önde"
+                            Tx(lead, 10.sp, Color(0xFFCDBFAE), bold = false, modifier = GlanceModifier.defaultWeight(), maxLines = 2); CatPic(stepCat, 40.dp)
                         }
                     }
-                    Spacer(GlanceModifier.width(6.dp))
-                    // yemek
-                    Column(GlanceModifier.defaultWeight().fillMaxHeight().background(Color.White).cornerRadius(16.dp).padding(8.dp)) {
+                    Spacer(GlanceModifier.width(8.dp))
+                    // yemek: kişi başı noktalar, iki hızlı düğme
+                    Column(GlanceModifier.defaultWeight().fillMaxHeight().background(Color.White).cornerRadius(16.dp).padding(horizontal = 10.dp, vertical = 8.dp)) {
                         Tx("YEMEK · BUGÜN", 9.sp, W.brown)
                         val f = s.o("food")?.o("today")
                         fun n(u: String) = f?.optJSONArray(u)?.let { a -> (0 until a.length()).sumOf { a.optJSONObject(it)?.optInt("n") ?: 0 } } ?: 0
-                        Row { Tx("Asya", 11.sp, modifier = GlanceModifier.defaultWeight()); Tx("●".repeat(n("asya").coerceAtMost(5)).ifEmpty { "–" }, 10.sp, W.leaf) }
-                        Row { Tx("Yasin", 11.sp, modifier = GlanceModifier.defaultWeight()); Tx("●".repeat(n("yasin").coerceAtMost(5)).ifEmpty { "–" }, 10.sp, W.leaf) }
-                        Spacer(GlanceModifier.defaultWeight())
-                        Row { Pill("+ Ev", W.kraft, W.ink, food("ev"), GlanceModifier.defaultWeight(), 26.dp, 10.sp); Spacer(GlanceModifier.width(4.dp)); Pill("+ Sipariş", W.leaf, Color.White, food("siparis"), GlanceModifier.defaultWeight(), 26.dp, 10.sp) }
-                    }
-                }
-                Spacer(GlanceModifier.height(6.dp))
-                Row(GlanceModifier.fillMaxWidth().defaultWeight()) {
-                    // yavru
-                    val p = s.o("pet")
-                    Column(GlanceModifier.defaultWeight().fillMaxHeight().background(W.sage).cornerRadius(16.dp).padding(8.dp).clickable(open(context, "misir"))) {
-                        Tx("${(p?.str("name") ?: "Rıfkıcan").uppercase(TR)}${if ((p?.optInt("hunger") ?: 100) < 30) " · ACIKTI" else ""}", 9.sp, W.darkLeaf)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            CatPic(petImg, 40.dp); Spacer(GlanceModifier.width(4.dp))
-                            Column { Tx("Tokluk ${p?.optInt("hunger") ?: 0}", 9.sp, bold = false); Tx("Mutluluk ${p?.optInt("happiness") ?: 0}", 9.sp, bold = false) }
+                        Spacer(GlanceModifier.height(4.dp))
+                        listOf("asya" to W.burg, "yasin" to W.leaf).forEach { (u, c) ->
+                            Row(GlanceModifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Tx(nameOf(u), 12.sp, modifier = GlanceModifier.defaultWeight())
+                                val k = n(u).coerceAtMost(6)
+                                if (k == 0) Tx("—", 11.sp, W.mute, bold = false)
+                                repeat(k) { Box(GlanceModifier.padding(start = 3.dp)) { Box(GlanceModifier.size(9.dp).cornerRadius(5.dp).background(c)) {} } }
+                            }
                         }
                         Spacer(GlanceModifier.defaultWeight())
-                        Pill("Mama ver", W.burg, Color.White, pet("feed"), GlanceModifier.fillMaxWidth(), 26.dp, 10.sp)
+                        Row(GlanceModifier.fillMaxWidth()) {
+                            Pill("+ Ev", W.kraft, W.ink, food("ev"), GlanceModifier.defaultWeight(), 26.dp, 10.sp); Spacer(GlanceModifier.width(5.dp))
+                            Pill("+ Sipariş", W.leaf, Color.White, food("siparis"), GlanceModifier.defaultWeight(), 26.dp, 10.sp)
+                        }
                     }
-                    Spacer(GlanceModifier.width(6.dp))
+                }
+                Spacer(GlanceModifier.height(8.dp))
+                Row(GlanceModifier.fillMaxWidth().defaultWeight()) {
+                    // yavru: tokluk ve mutluluk çubukları
+                    val p = s.o("pet")
+                    Column(GlanceModifier.defaultWeight().fillMaxHeight().background(W.sage).cornerRadius(16.dp).padding(horizontal = 10.dp, vertical = 8.dp).clickable(open(context, "misir"))) {
+                        Tx("${(p?.str("name") ?: "Rıfkıcan").uppercase(TR)}${if ((p?.optInt("hunger") ?: 100) < 30) " · ACIKTI" else ""}", 9.sp, W.darkLeaf)
+                        Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            CatPic(petImg, 50.dp); Spacer(GlanceModifier.width(6.dp))
+                            Column(GlanceModifier.defaultWeight()) {
+                                Tx("Tokluk", 9.sp, W.darkLeaf); WBar((p?.optInt("hunger") ?: 50) / 100f, W.burg, Color.White)
+                                Spacer(GlanceModifier.height(4.dp))
+                                Tx("Mutluluk", 9.sp, W.darkLeaf); WBar((p?.optInt("happiness") ?: 50) / 100f, W.leaf, Color.White)
+                            }
+                        }
+                        Spacer(GlanceModifier.defaultWeight())
+                        Row(GlanceModifier.fillMaxWidth()) { Spacer(GlanceModifier.defaultWeight()); Pill("Mama ver", W.burg, Color.White, pet("feed"), GlanceModifier.width(76.dp), 26.dp, 10.sp) }
+                    }
+                    Spacer(GlanceModifier.width(8.dp))
                     // günün filmi
-                    Row(GlanceModifier.defaultWeight().fillMaxHeight().background(W.burg).cornerRadius(16.dp).padding(8.dp).clickable(open(context, "film"))) {
-                        Column(GlanceModifier.background(Color.White).padding(2.dp)) { Pic(poster, 42.dp, 62.dp, W.brown, 2.dp) }
-                        Spacer(GlanceModifier.width(6.dp))
-                        Column {
-                            Tx("GÜNÜN FİLMİ", 9.sp, W.pink)
-                            Tx(noYear(film?.str("name") ?: film?.str("title")).ifEmpty { "—" }, 12.sp, Color.White, maxLines = 2)
-                            Tx(listOfNotNull(film?.int("year")?.toString(), film?.int("runtime")?.let { "$it dk" }).joinToString(" · "), 9.sp, W.pink, bold = false)
+                    Column(GlanceModifier.defaultWeight().fillMaxHeight().background(W.burg).cornerRadius(16.dp).padding(horizontal = 10.dp, vertical = 8.dp).clickable(open(context, "film"))) {
+                        Tx("GÜNÜN FİLMİ", 9.sp, W.pink)
+                        Spacer(GlanceModifier.height(4.dp))
+                        Row(GlanceModifier.fillMaxWidth()) {
+                            Box(GlanceModifier.background(W.paper).cornerRadius(5.dp).padding(2.dp)) { Pic(poster, 40.dp, 60.dp, W.ink, 4.dp) }
+                            Spacer(GlanceModifier.width(8.dp))
+                            Column(GlanceModifier.defaultWeight()) {
+                                Tx(noYear(film?.str("name") ?: film?.str("title")).ifEmpty { "Havuz boş" }, 12.sp, Color.White, maxLines = 2)
+                                Tx(listOfNotNull(film?.int("year")?.toString(), film?.int("runtime")?.let { "$it dk" }).joinToString(" · "), 10.sp, W.pink, bold = false)
+                                film?.optJSONArray("reasons")?.optString(0)?.takeIf { it.isNotBlank() }?.let { Tx(it, 10.sp, Color.White, bold = false, maxLines = 2) }
+                            }
                         }
                     }
                 }
@@ -235,16 +281,32 @@ class StatusWidget : GlanceAppWidget() {
         val s = summaryOf(context)
         provideContent {
             if (s == null) { NotPaired(); return@provideContent }
-            val mine = s.o("status")?.o("me")?.str("kind")
-            Column(GlanceModifier.fillMaxSize().background(W.paper).cornerRadius(22.dp).padding(10.dp)) {
-                Tx(statusOf(s.o("status")?.o("partner")) ?: "Haber ver · ${dativeOf(Store.partner)} gider", 12.sp, W.burg)
-                Spacer(GlanceModifier.height(6.dp))
-                listOf(listOf("uyuyorum" to "Uyuyorum", "uyandim" to "Uyandım", "okula_gidiyorum" to "Okula"),
-                       listOf("okuldan_donuyorum" to "Dönüyorum", "eve_geldim" to "Geldim", "yemek" to "Yemek")).forEach { row ->
-                    Row(GlanceModifier.fillMaxWidth().padding(bottom = 6.dp)) {
-                        row.forEachIndexed { i, (k, t) ->
-                            if (i > 0) Spacer(GlanceModifier.width(6.dp))
-                            Pill(t, if (k == mine) W.pink else Color.White, W.ink, status(k), GlanceModifier.defaultWeight(), 36.dp)
+            val mine = s.o("status")?.o("me")?.takeIf { it.optBoolean("fresh") }?.str("kind")
+            val ps = s.o("status")?.o("partner")?.takeIf { it.optBoolean("fresh") }
+            Row(GlanceModifier.fillMaxSize().background(W.kraft).cornerRadius(22.dp).padding(12.dp)) {
+                Column(GlanceModifier.width(108.dp).fillMaxHeight().background(W.paper).cornerRadius(16.dp).padding(10.dp).clickable(open(context, "ana"))) {
+                    Tx("${nameOf(Store.partner).uppercase(TR)} ŞU AN", 9.sp, W.burg)
+                    if (ps != null) {
+                        Spacer(GlanceModifier.height(4.dp)); ST_ICON[ps.str("kind")]?.let { Ico(it, 18.dp, W.burg) }
+                        Tx(if (ps.str("kind") == "diger") ps.str("text") ?: "" else (ST_TITLE[ps.str("kind")] ?: ""), 12.sp, maxLines = 3)
+                        Tx(listOfNotNull(ps.str("district"), ps.int("agoMin")?.let { agoText(it) }).joinToString(" · "), 9.sp, W.mute, bold = false, maxLines = 1)
+                    } else Tx("Henüz haber yok", 12.sp, W.mute)
+                }
+                Spacer(GlanceModifier.width(8.dp))
+                Column(GlanceModifier.defaultWeight().fillMaxHeight()) {
+                    listOf(listOf("uyuyorum", "uyandim", "okula_gidiyorum", "okuldan_donuyorum"), listOf("eve_geldim", "yemek", "film", "")).forEachIndexed { r, row ->
+                        if (r > 0) Spacer(GlanceModifier.height(5.dp))
+                        Row(GlanceModifier.fillMaxWidth().defaultWeight()) {
+                            row.forEachIndexed { i, k ->
+                                if (i > 0) Spacer(GlanceModifier.width(5.dp))
+                                if (k.isEmpty()) Box(GlanceModifier.defaultWeight().fillMaxHeight().background(W.burg).cornerRadius(12.dp).clickable(actionRunCallback<PokeAction>(actionParametersOf(PokeAction.KIND to "durt"))),
+                                    contentAlignment = Alignment.Center) { Tx("Dürt", 11.sp, Color.White, center = true) }
+                                else Column(GlanceModifier.defaultWeight().fillMaxHeight().background(if (k == mine) Color(0xFFF4DDE3) else Color.White).cornerRadius(12.dp).clickable(status(k)),
+                                    horizontalAlignment = Alignment.CenterHorizontally, verticalAlignment = Alignment.CenterVertically) {
+                                    Ico(ST_ICON.getValue(k), 16.dp)
+                                    Tx(ST_TITLE.getValue(k).replace(" gidiyorum", "").replace(" dönüyorum", " dönüş").replace(" yiyeceğim", "").replace(" izliyorum", "").replace("Eve/yurda geldim", "Geldim"), 8.sp, center = true, maxLines = 2)
+                                }
+                            }
                         }
                     }
                 }
@@ -369,16 +431,18 @@ class CrossoverWidget : GlanceAppWidget() {
         provideContent {
             if (s == null) { NotPaired(); return@provideContent }
             Column(GlanceModifier.fillMaxSize().background(W.ink).cornerRadius(22.dp).padding(vertical = 6.dp).clickable(open(context, "film"))) {
-                Tx("▮ ".repeat(18), 7.sp, W.paper, modifier = GlanceModifier.padding(horizontal = 8.dp))
+                Holes()
+                Spacer(GlanceModifier.height(4.dp))
                 Tx("Senin listende, ${nameOf(Store.partner)} izlemiş", 10.sp, Color.White, modifier = GlanceModifier.padding(horizontal = 10.dp))
                 Row(GlanceModifier.fillMaxWidth().defaultWeight().padding(horizontal = 10.dp, vertical = 4.dp)) {
                     if (list.isEmpty()) Tx("Liste boş", 11.sp, W.kraft, bold = false)
                     list.forEachIndexed { i, f ->
                         if (i > 0) Spacer(GlanceModifier.width(6.dp))
-                        Column(GlanceModifier.defaultWeight()) { Pic(posters[i], 62.dp, 72.dp, listOf(W.yellow, Color(0xFF2F4A7A), W.burg, W.mute)[i % 4]) }
+                        Column(GlanceModifier.defaultWeight(), horizontalAlignment = Alignment.CenterHorizontally) { Pic(posters[i], 58.dp, 74.dp, listOf(W.yellow, Color(0xFF2F4A7A), W.burg, W.mute)[i % 4]) }
                     }
+                    repeat((4 - list.size).coerceAtLeast(0).takeIf { list.isNotEmpty() } ?: 0) { Spacer(GlanceModifier.width(6.dp)); Spacer(GlanceModifier.defaultWeight()) }
                 }
-                Tx("▮ ".repeat(18), 7.sp, W.paper, modifier = GlanceModifier.padding(horizontal = 8.dp))
+                Holes()
             }
         }
     }
@@ -556,3 +620,14 @@ suspend fun updateAllWidgets(c: Context) {
 
 /** Eski çağrılar için */
 object YasyaWidgets { var appContext: Context? = null }
+
+
+/** Film şeridinin delikleri: widget genişliğince eşit aralıklı */
+@Composable private fun Holes() = Row(GlanceModifier.fillMaxWidth().padding(horizontal = 6.dp)) {
+    // Glance bir satırda en fazla 10 öğe çizer: 8'erli iki grup
+    repeat(2) {
+        Row(GlanceModifier.defaultWeight()) {
+            repeat(8) { Box(GlanceModifier.defaultWeight(), contentAlignment = Alignment.Center) { Box(GlanceModifier.size(10.dp, 6.dp).cornerRadius(2.dp).background(W.paper)) {} } }
+        }
+    }
+}

@@ -52,6 +52,22 @@ const FILMS = [
   await call(a, 'POST', '/exams', { title: 'Fizik finali', at: new Date(Date.now() + 2 * 86400000).toISOString() });
   for (const act of ['feed', 'play']) await call(a, 'POST', `/pet/${act}`);
   for (let i = 0; i < 6; i++) run(`INSERT INTO lb_diary (user, slug, watched_date, rating) VALUES ('yasin', '17-again', ?, 3)`, d(20 + i));
+  // fotoğraflar (yapay resimler): günün fotoğrafları + anlık + tepkiler
+  const img = n => fs.readFileSync(path.join(__dirname, 'demo-photos', `demo${n}.jpg`)).toString('base64');
+  await call(a, 'POST', '/photos', { image: img(1), caption: 'Okul yolunda gün doğumu', width: 900, height: 1200 });
+  await call(y, 'POST', '/photos', { image: img(2), caption: 'Boğaz bugün çok güzel', width: 900, height: 1200 });
+  await call(a, 'POST', '/photos', { image: img(4), caption: 'Kahve molası', width: 900, height: 1200 });
+  await call(y, 'POST', '/photos', { image: img(3), width: 900, height: 1200 });
+  const today = await call(y, 'GET', '/photos/today');
+  const ap = today.all.filter(p => p.user === 'asya');
+  if (ap[0]) { await call(y, 'POST', '/photos/react', { kind: ap[0].kind, id: ap[0].id, emoji: 'kalp' }); await call(y, 'POST', '/photos/react', { kind: ap[0].kind, id: ap[0].id, gif: 'saril' }); }
+  await call(a, 'POST', '/location', { lat: 40.9903, lng: 29.0290, accuracy: 30 });
+  await call(y, 'POST', '/location', { lat: 41.0430, lng: 29.0070, accuracy: 30 });
+  await call(a, 'POST', '/places', { name: 'Moda sahili', lat: 40.9817, lng: 29.0254 });
+  await call(y, 'POST', '/memories', { image: img(2), title: 'İlk vapur yolculuğu', district: 'Kadıköy', day: d(30) });
+  await call(a, 'POST', '/memories', { image: img(1), title: 'Moda gün batımı', district: 'Kadıköy', day: d(12) });
+  // dünün kolajı (takvimde görünsün)
+  await call(a, 'POST', '/photos', { image: img(3), day: d(1) }); await call(y, 'POST', '/photos', { image: img(1), day: d(1) });
   fs.mkdirSync(path.join(__dirname, '..', 'data'), { recursive: true });
   fs.writeFileSync(path.join(__dirname, '..', 'data', 'demo-tokens.json'), JSON.stringify({ asya: a, yasin: y, day: dayOf() }));
   console.log('demo hazır', base);

@@ -12,14 +12,20 @@ ARGS="--es base http://10.0.2.2:8080 --es token $TOK --es me yasin"
 # widget galerisi: sayfa başına 3 widget, iPhone boyutlarında
 for p in 0 1 2 3 4; do
   adb shell am start -S -W -n $PKG/.WidgetGalleryActivity $ARGS --ei page $p --ei per 3
-  sleep 16
+  sleep 24
   adb exec-out screencap -p > shots/widgets-$((p+1)).png
 done
-# uygulamanın ana ekranı (aynı örnek veriyle)
+# uygulamanın sayfaları (aynı örnek veriyle): her sayfanın üstü ve kaydırılmış hali
 adb shell am start -S -W -n $PKG/.MainActivity
-sleep 18
-adb exec-out screencap -p > shots/ana-ekran.png
-adb shell input swipe 540 1800 540 700 400
-sleep 3
-adb exec-out screencap -p > shots/ana-ekran-2.png
+sleep 16
+for page in ana harita yemek adim film misir ajanda foto anilar pasaport kulup gardirop; do
+  adb shell am start -W -a android.intent.action.VIEW -d "yasya://$page" $PKG
+  sleep 7
+  adb exec-out screencap -p > shots/sayfa-$page.png
+  adb shell input swipe 540 1900 540 600 350
+  sleep 3
+  adb exec-out screencap -p > shots/sayfa-$page-2.png
+  adb shell input keyevent KEYCODE_BACK
+  sleep 1
+done
 ls -la shots

@@ -58,6 +58,8 @@ targets:
         NSLocationAlwaysAndWhenInUseUsageDescription: Uygulama kapalıyken de semt değişince mesafe ve buluşma damgaları güncellensin diye.
         UIAppFonts: [Poppins-Regular.ttf, Poppins-Medium.ttf, Poppins-SemiBold.ttf, Poppins-Bold.ttf, Poppins-ExtraBold.ttf]
         UIUserInterfaceStyle: Light
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
         CFBundleURLTypes:
           - CFBundleURLName: com.yasin.yasya
             CFBundleURLSchemes: [yasya]

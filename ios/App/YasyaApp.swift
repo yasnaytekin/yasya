@@ -9,6 +9,14 @@ struct YasyaApp: App {
     @StateObject private var model = AppModel()
     @Environment(\.scenePhase) private var phase
 
+    init() {
+        // Demo modu (yalnız simülatördeki ekran görüntüsü işi): test sunucusuna bağlan
+        let d = UserDefaults.standard
+        if let s = d.string(forKey: "demoServer") {
+            Store.serverURL = s; Store.token = d.string(forKey: "demoToken"); Store.me = d.string(forKey: "demoMe")
+        }
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()
@@ -127,6 +135,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     }
 
     static func askForNotifications() {
+        if Config.demo { return }
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in
             DispatchQueue.main.async { UIApplication.shared.registerForRemoteNotifications() }
         }

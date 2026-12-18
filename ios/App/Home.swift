@@ -45,6 +45,9 @@ struct RootView: View {
                     case "ajanda": path.append(Route.ajanda)
                     case "misir": path.append(Route.pet)
                     case "anilar": path.append(Route.anilar)
+                    case "pasaport": path.append(Route.pasaport)
+                    case "kulup": path.append(Route.kulup)
+                    case "gardirop": path.append(Route.gardirop)
                     case "film": tab = .film
                     case "yemek": tab = .yemek
                     case "adim": tab = .adim

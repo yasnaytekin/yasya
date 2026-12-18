@@ -1,6 +1,8 @@
 import Foundation
 
 enum Config {
+    /// Ekran görüntüsü için demo modu: simülatörde -demoServer argümanıyla açılır (gerçek telefonda hiç olmaz)
+    static let demo = UserDefaults.standard.string(forKey: "demoServer") != nil
     static let appGroup = "group.com.yasin.yasya"
     static let bgRefreshId = "com.yasin.yasya.refresh"
     /// İlk randevu ve sevgili olma günü

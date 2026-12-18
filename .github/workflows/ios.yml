@@ -14,6 +14,9 @@ on:
         type: boolean
         default: true
 
+permissions:
+  contents: write
+
 concurrency:
   group: ios-${{ github.ref }}
   cancel-in-progress: true
@@ -113,3 +116,56 @@ jobs:
           name: Yasya-xcarchive
           path: ios/build/Yasya.xcarchive
           retention-days: 7
+
+  # Simülatörde örnek verilerle sayfaların ekran görüntüleri ("ios-shots" sürümüne konur)
+  shots:
+    runs-on: macos-26-intel
+    timeout-minutes: 50
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: En yeni Xcode'u seç
+        run: |
+          X="$(ls -d /Applications/Xcode_2[6-9]*.app 2>/dev/null | grep -v -i -e beta -e release_candidate | sort -V | tail -1)"
+          [ -z "$X" ] && X="$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
+          sudo xcode-select -s "$X"; xcodebuild -version
+
+      - name: XcodeGen, fontlar, proje
+        working-directory: ios
+        run: |
+          brew install xcodegen
+          mkdir -p Resources/Fonts
+          for w in Regular Medium SemiBold Bold ExtraBold; do
+            curl -fsSL -o Resources/Fonts/Poppins-$w.ttf "https://raw.githubusercontent.com/google/fonts/main/ofl/poppins/Poppins-$w.ttf"
+          done
+          xcodegen generate
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Örnek veriyle sunucu
+        working-directory: server
+        run: |
+          nohup node scripts/demo-seed.js > /tmp/demo.log 2>&1 &
+          for i in $(seq 1 40); do [ -f data/demo-tokens.json ] && break; sleep 1; done
+          cat /tmp/demo.log; test -f data/demo-tokens.json
+
+      - name: Simülatörde ekran görüntüleri
+        run: bash ios/ci/shots.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-shots
+          path: shots-ios/*.png
+
+      - name: Görüntüleri "ios-shots" sürümüne koy
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ios-shots
+          name: iOS ekran görüntüleri
+          body: "Simülatörde örnek verilerle (derleme ${{ github.run_number }})."
+          files: shots-ios/*.png
+          make_latest: false
+          prerelease: true

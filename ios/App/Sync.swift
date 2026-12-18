@@ -10,7 +10,7 @@ final class HealthSync: @unchecked Sendable {
     private let type = HKQuantityType(.stepCount)
 
     func authorize() async {
-        guard HKHealthStore.isHealthDataAvailable() else { return }
+        guard HKHealthStore.isHealthDataAvailable(), !Config.demo else { return }
         try? await store.requestAuthorization(toShare: [], read: [type])
         try? await store.enableBackgroundDelivery(for: type, frequency: .hourly)
         let q = HKObserverQuery(sampleType: type, predicate: nil) { _, done, _ in
@@ -72,7 +72,7 @@ final class LocationSync: NSObject, CLLocationManagerDelegate {
     }
 
     func resume() {
-        guard Store.isPaired else { return }
+        guard Store.isPaired, !Config.demo else { return }
         switch manager.authorizationStatus {
         case .authorizedAlways:
             manager.startMonitoringSignificantLocationChanges()

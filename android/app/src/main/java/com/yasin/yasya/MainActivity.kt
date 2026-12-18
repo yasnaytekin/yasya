@@ -133,6 +133,7 @@ fun Root(deepLink: String?, consumed: () -> Unit) {
             null -> {}
             "harita" -> tab = Tab.Harita; "yemek" -> tab = Tab.Yemek; "adim" -> tab = Tab.Adim; "film" -> tab = Tab.Film
             "misir" -> go(Route.Pet); "ajanda" -> go(Route.Ajanda); "foto" -> go(Route.Foto); "anilar" -> go(Route.Anilar)
+            "pasaport" -> go(Route.Pasaport); "kulup" -> go(Route.Kulup); "gardirop" -> go(Route.Gardrop)
             else -> tab = Tab.Ana
         }
         if (deepLink != null) { Tracker.widget(deepLink); consumed() }
