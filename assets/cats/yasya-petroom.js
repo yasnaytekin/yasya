@@ -49,17 +49,17 @@
       },
       use: { kind: 'beside', dx: -30, dy: 3, face: 1, look: { pose: 'kucak', expr: 'odakli' }, anim: 'pr-scratch', dur: [4, 7],
         say: ['Tırmık tırmık tırmık!', 'Tırnak bakımı çok önemli.', 'Koltuğu değil bunu tırmalıyorum, aferin bana.'] } },
-    { key: 'yatak', name: 'Kedi yatağı', price: 0, cat: 'mobilya', place: 'floor', w: 96, h: 40, def: [100, 412],
+    { key: 'yatak', name: 'Kedi yatağı', price: 0, cat: 'mobilya', place: 'floor', w: 124, h: 46, def: [100, 412],
       variants: ['#E8A0A8', '#9CC3E0', '#F2C230', '#A8C69A', '#B9A6E8'],
       draw(v) {
         const c = this.variants[v];
-        return shadow(48, 6) + `<ellipse cx="0" cy="-16" rx="46" ry="16" fill="${shade(c, -.12)}"/><ellipse cx="0" cy="-14" rx="36" ry="10" fill="${shade(c, .45)}"/>`;
+        return shadow(62, 7) + `<ellipse cx="0" cy="-20" rx="60" ry="20" fill="${shade(c, -.12)}"/><ellipse cx="0" cy="-17" rx="48" ry="13" fill="${shade(c, .45)}"/>`;
       },
       front(v) {
         const c = this.variants[v];
-        return `<path d="M-46 -16 Q-46 2 0 2 Q46 2 46 -16 Q40 -8 0 -8 Q-40 -8 -46 -16Z" fill="${c}"/><path d="M-30 -4 q30 6 60 0" stroke="${shade(c, .35)}" stroke-width="2" fill="none" stroke-dasharray="3 4"/>`;
+        return `<path d="M-60 -20 Q-60 3 0 3 Q60 3 60 -20 Q52 -9 0 -9 Q-52 -9 -60 -20Z" fill="${c}"/><path d="M-40 -4 q40 7 80 0" stroke="${shade(c, .35)}" stroke-width="2" fill="none" stroke-dasharray="3 4"/>`;
       },
-      use: { kind: 'inside', dx: 0, dy: -5, sleep: true, look: { expr: 'uyuyor', effect: 'zzz' }, dur: [12, 20],
+      use: { kind: 'inside', dx: 0, dy: -2, sleep: true, look: { expr: 'uyuyor', effect: 'zzz' }, dur: [12, 20],
         say: ['Beş dakika daha...', 'Zzz... ton balığı... zzz', 'En sevdiğim yer burası.'] } },
     { key: 'minder', name: 'Minder', price: 0, cat: 'mobilya', place: 'floor', w: 74, h: 24, def: [212, 318],
       variants: ['#F2C230', '#E8A0A8', '#9CC3E0', '#A8C69A'],
@@ -456,7 +456,7 @@
     // ------------------------------------------------ iskelet
     app.innerHTML = `
       <div class="scene"><svg id="sv" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet"><g id="gWall"></g><g id="gFloor"></g><g id="gRug"></g><g id="gWallItems"></g><g id="gItems"></g><g id="gFx"></g></svg>
-        <div id="bubble" class="bubble"></div><div class="pati" id="pati"></div><div id="toast" class="toast"></div><div id="editHint" class="edithint">Eşyaları sürükle · dokununca seçilir</div></div>
+        <div id="bubble" class="bubble"></div><div id="toast" class="toast"></div><div id="editHint" class="edithint">Eşyaları sürükle · dokununca seçilir</div></div>
       <div class="acts" id="acts">
         <button data-a="feed"><i>🍗</i>Mama ver</button><button data-a="play"><i>🧶</i>Oyna</button><button data-a="pet"><i>💗</i>Sev</button><button data-a="sleep"><i>🌙</i>Uyut</button><button data-a="edit" class="dark"><i>✏️</i>Düzenle</button>
       </div>
@@ -469,7 +469,7 @@
         <div class="sub">Zemin</div><div class="strip" id="floors"></div>
       </div>
       <div class="panel">
-        <div class="row"><b>Dükkân</b><span class="sp"></span><span class="muted">ikinizin patisi ortak</span></div>
+        <div class="row"><b>Dükkân</b><span class="sp"></span><span class="pati" id="pati"></span></div><div class="muted" style="margin-top:2px">Pati ikinizin ortak kesesi</div>
         <div class="chips" id="chips"></div>
         <div class="grid" id="shop"></div>
         <p class="muted small" id="earn"></p>
@@ -879,7 +879,7 @@
       drawItems(); renderSel(); renderEdit(); saveLayout();
     });
     function thumb(def, v = 0) {
-      const pad = 6, w = def.w + pad * 2, h = def.h + pad * 2;
+      const pad = 6, w = Math.min(def.w, 170) + pad * 2, h = def.h + pad * 2;
       const vb = def.place === 'wall' ? `${-w / 2} ${-h / 2} ${w} ${h}` : `${-w / 2} ${-def.h - pad} ${w} ${h}`;
       return `<svg viewBox="${vb}" preserveAspectRatio="xMidYMid meet">${def.backdrop ? def.backdrop(v, ctx) : ''}${def.draw(v, ctx)}${def.front ? def.front(v, ctx) : ''}</svg>`;
     }
@@ -986,7 +986,7 @@ body.editing .scene svg{touch-action:none}
 .bubble{position:absolute;transform:translate(-50%,-100%) scale(.6);opacity:0;transition:opacity .2s,transform .2s;background:#fff;border:2px solid #2A1F1D;border-radius:16px;padding:7px 11px;font-size:13px;font-weight:700;line-height:1.25;max-width:210px;text-align:center;pointer-events:none;z-index:3}
 .bubble:after{content:'';position:absolute;left:50%;bottom:-8px;width:12px;height:12px;background:#fff;border-right:2px solid #2A1F1D;border-bottom:2px solid #2A1F1D;transform:translateX(-50%) rotate(45deg)}
 .bubble.on{opacity:1;transform:translate(-50%,calc(-100% - 10px)) scale(1)}
-.pati{position:absolute;right:10px;bottom:10px;background:#EFE3CC;color:#8A5A3B;font-weight:800;font-size:13px;border-radius:99px;padding:5px 11px}
+.pati{background:#EFE3CC;color:#8A5A3B;font-weight:800;font-size:13px;border-radius:99px;padding:5px 11px}
 .toast{position:absolute;left:50%;top:10px;transform:translate(-50%,-60px);background:#2A1F1D;color:#fff;font-weight:700;font-size:13px;border-radius:99px;padding:8px 14px;transition:transform .25s;white-space:nowrap;z-index:4}
 .toast.on{transform:translate(-50%,0)}
 .edithint{position:absolute;left:10px;bottom:10px;background:rgba(42,31,29,.82);color:#fff;font-size:11px;font-weight:700;border-radius:99px;padding:5px 10px;display:none}
@@ -1085,7 +1085,7 @@ body.editing .edithint{display:block}
   function page(catsJs, selfJs) {
     const safe = js => js.replace(/<\/script/gi, '<\\/script');
     catsJs = safe(catsJs); selfJs = safe(selfJs);
-    return `<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>Oda</title><style>${CSS}</style></head><body><div id="app"><p class="err">Oda hazırlanıyor…</p></div><script>${catsJs}</script><script>${selfJs}</script><script>PetRoom.boot()</script></body></html>`;
+    return `<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>Oda</title><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800&display=swap" rel="stylesheet"><style>${CSS}</style></head><body><div id="app"><p class="err">Oda hazırlanıyor…</p></div><script>${catsJs}</script><script>${selfJs}</script><script>PetRoom.boot()</script></body></html>`;
   }
 
   return { W, H, ITEMS: ITEMS.map(i => ({ key: i.key, name: i.name, price: i.price, cat: i.cat, place: i.place })), CATALOG, FREE, WALLS: Object.keys(WALLS), FLOORS: Object.keys(FLOORS), LINES, boot, mount, page, CSS };

@@ -19,3 +19,6 @@ android/app/src/main/res/font/
 *.jks
 *.jks.b64
 *.tmp
+
+# Claude notları (yerel)
+NOTLAR.md
