@@ -123,6 +123,7 @@ struct HomeView: View {
         }
         .scrollIndicators(.hidden)
         .background(Color.paper.ignoresSafeArea())
+        .overlay(alignment: .trailing) { WaterEdge() }   // su sayacı: sağ kenarın ortası
         .refreshable { await m.refresh() }
         .alert("Ne yapıyorsun?", isPresented: $otherOpen) {
             TextField("Kütüphanedeyim, markete gidiyorum…", text: $otherText)
@@ -322,10 +323,20 @@ struct SofaCard: View {
                     .offset(x: 14, y: 12)
                 }
                 // isimler
-                Text("Asya · \(label("asya"))").font(.pop(10, .bold)).foregroundStyle(Color.ink)
-                    .padding(.horizontal, 8).padding(.vertical, 2).background(.white.opacity(0.85), in: Capsule()).position(x: 62, y: 212 - 12)
-                Text("Yasin · \(label("yasin"))").font(.pop(10, .bold)).foregroundStyle(Color.ink)
-                    .padding(.horizontal, 8).padding(.vertical, 2).background(.white.opacity(0.85), in: Capsule()).position(x: w - 62, y: 212 - 12)
+                VStack(alignment: .leading, spacing: 3) {
+                    BatteryChip(b: (s?.battery?["asya"]) ?? nil)
+                    Text("Asya · \(label("asya"))").font(.pop(10, .bold)).foregroundStyle(Color.ink)
+                        .padding(.horizontal, 8).padding(.vertical, 2).background(.white.opacity(0.85), in: Capsule())
+                }
+                .frame(width: w - 24, height: 212 - 6, alignment: .bottomLeading).position(x: w / 2, y: 106)
+                    .allowsHitTesting(false)
+                VStack(alignment: .trailing, spacing: 3) {
+                    BatteryChip(b: (s?.battery?["yasin"]) ?? nil)
+                    Text("Yasin · \(label("yasin"))").font(.pop(10, .bold)).foregroundStyle(Color.ink)
+                        .padding(.horizontal, 8).padding(.vertical, 2).background(.white.opacity(0.85), in: Capsule())
+                }
+                .frame(width: w - 24, height: 212 - 6, alignment: .bottomTrailing).position(x: w / 2, y: 106)
+                    .allowsHitTesting(false)
             }
         }
         .frame(height: 212)

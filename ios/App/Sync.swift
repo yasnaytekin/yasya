@@ -1,6 +1,7 @@
 import Foundation
 import HealthKit
 import CoreLocation
+import UIKit
 
 /// HealthKit'ten bugünkü (ve dünkü) adımı sunucuya gönderir.
 final class HealthSync: @unchecked Sendable {
@@ -110,8 +111,27 @@ final class LocationSync: NSObject, CLLocationManagerDelegate {
         if let l = locations.last { onUpdate?(l) }
         guard let l = locations.last, Date().timeIntervalSince(lastSent) > (live ? 20 : 60) else { return }
         lastSent = .now
-        Task { try? await API.shared.location(lat: l.coordinate.latitude, lng: l.coordinate.longitude, accuracy: l.horizontalAccuracy) }
+        Task {
+            try? await API.shared.location(lat: l.coordinate.latitude, lng: l.coordinate.longitude, accuracy: l.horizontalAccuracy)
+            await BatterySync.push()   // konum geldikçe pil de gitsin (arka planda da çalışır)
+        }
     }
 
     func locationManager(_ m: CLLocationManager, didFailWithError error: Error) {}
+}
+
+
+/// Pil durumunu sunucuya bildirir (en fazla 5 dakikada bir)
+@MainActor
+enum BatterySync {
+    static var last = Date.distantPast
+    static func push(force: Bool = false) async {
+        guard Store.token != nil, force || Date().timeIntervalSince(last) > 300 else { return }
+        UIDevice.current.isBatteryMonitoringEnabled = true
+        let lv = UIDevice.current.batteryLevel
+        guard lv >= 0 else { return }
+        let st = UIDevice.current.batteryState
+        last = .now
+        try? await API.shared.battery(level: Int((lv * 100).rounded()), charging: st == .charging || st == .full)
+    }
 }

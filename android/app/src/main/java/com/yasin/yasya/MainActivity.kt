@@ -106,6 +106,7 @@ class MainActivity : ComponentActivity() {
         if (Store.paired) PushService.register()   // her açılışta bildirim kaydını tazele (sunucu silmiş olabilir)
         if (Store.paired) lifecycleScope.launch {
             StepSync.push(this@MainActivity)
+            BatterySync.push(this@MainActivity)
             LocationSync.start(this@MainActivity)
             Model.refresh()
         }
@@ -163,6 +164,8 @@ fun Root(deepLink: String?, consumed: () -> Unit) {
                         Tab.Adim -> StepsScreen(); Tab.Film -> FilmScreen(go)
                     }
                 }
+                // su sayacı: ana sayfada sağ kenarın ortasında
+                if (tab == Tab.Ana) WaterEdge(Modifier.align(Alignment.CenterEnd))
             }
             DarkNav(tab, Modifier.align(Alignment.BottomCenter)) { tab = it }
         }

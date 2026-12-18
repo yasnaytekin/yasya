@@ -16,6 +16,8 @@ struct Summary: Codable {
     var photos: DayPhotos?
     var status: StatusPair?
     var home: HomeStyle?
+    var water: WaterInfo?
+    var battery: [String: BatteryInfo?]?
 
     func name(_ u: String) -> String { cats?[u]?.name ?? (u == "asya" ? "Asya" : "Yasin") }
 }
@@ -235,3 +237,23 @@ struct StatusInfo: Codable, Hashable {
 }
 
 struct StatusPair: Codable, Hashable { var me: StatusInfo?; var partner: StatusInfo? }
+
+
+// Su sayacı (bardak) ve pil
+struct WaterInfo: Codable {
+    struct Who: Codable { var glasses: Int; var lastAgoMin: Int?; var nudgedAgoMin: Int? }
+    var goal: Int
+    var asya: Who?
+    var yasin: Who?
+    func of(_ u: String) -> Who? { u == "asya" ? asya : yasin }
+}
+struct BatteryInfo: Codable {
+    var level: Int
+    var charging: Bool
+    var agoMin: Int?
+    var label: String {
+        let a = agoMin ?? 0
+        let t = a < 2 ? "" : a < 60 ? " · \(a) dk" : a < 1440 ? " · \(a / 60) sa" : " · eski"
+        return "%\(level)" + (charging ? " şarjda" : "") + t
+    }
+}

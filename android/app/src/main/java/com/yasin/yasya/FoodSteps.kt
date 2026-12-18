@@ -191,15 +191,31 @@ object StepSync : SensorEventListener {
         var carry = if (p.getString("stepCarryDay", null) == day) p.getInt("stepCarry", 0) else 0
         when {
             lastDay == null -> base = total                                        // ilk kurulum: önceki adımları bilemeyiz
-            lastDay != day -> {                                                    // gün döndü: dünün son değerini sakla, bugün sıfırdan
-                val yesterday = (lastTotal - base).coerceAtLeast(0) + carry
+            lastDay != day -> {
+                // Gün döndü. Son okuma gece yarısından çok önceyse (telefon arka planı uyuttuysa) aradaki adımlar
+                // zamana göre paylaştırılır: gece yarısından önceki kısmı düne, sonrası bugüne. Eskiden hepsi bugüne yazılıyordu.
+                val yCarry = if (p.getString("stepCarryDay", null) == lastDay) p.getInt("stepCarry", 0) else 0
+                val now = System.currentTimeMillis()
+                val midnight = LocalDate.now(ISTANBUL).atStartOfDay(ISTANBUL).toInstant().toEpochMilli()
+                val lastAt = p.getLong("stepLastAt", 0L)
+                var yesterday = (lastTotal - base).coerceAtLeast(0) + yCarry
+                if (lastTotal in 0..total) {
+                    val delta = total - lastTotal
+                    val todayPart = when {
+                        lastAt <= 0L || now <= lastAt -> 0                                  // ne zaman okunduğu bilinmiyor: bugüne yazma
+                        lastAt >= midnight - 10 * 60_000L -> delta                           // gece yarısına yakın okunmuş
+                        else -> (delta.toLong() * (now - midnight) / (now - lastAt)).toInt()
+                    }.coerceIn(0, delta)
+                    yesterday += delta - todayPart
+                    base = total - todayPart
+                } else base = 0                                                              // gece telefon yeniden başlamış
                 p.edit().putString("stepPrevDay", lastDay).putInt("stepPrev", yesterday).apply()
-                base = if (lastTotal in 0..total) lastTotal else 0; carry = 0
+                carry = 0
             }
             total < lastTotal -> { carry += (lastTotal - base).coerceAtLeast(0); base = 0 }       // telefon yeniden başladı
         }
         today = (total - base).coerceAtLeast(0) + carry
-        p.edit().putString("stepDay", day).putInt("stepLast", total).putInt("stepBase", base)
+        p.edit().putString("stepDay", day).putInt("stepLast", total).putLong("stepLastAt", System.currentTimeMillis()).putInt("stepBase", base)
             .putString("stepCarryDay", day).putInt("stepCarry", carry).putInt("stepToday", today).apply()
     }
     override fun onAccuracyChanged(s: Sensor?, a: Int) {}
@@ -244,15 +260,27 @@ object StepSync : SensorEventListener {
         if (day == LocalDate.now(ISTANBUL).toString()) runCatching { Api.steps(p.getInt("stepToday", 0), day) }
     }
 
+    /** Her gece 23:57 civarı sayaç okunsun (Xiaomi arka plan işlerini uyutsa da alarm uyandırır) */
+    fun scheduleMidnight(c: Context) {
+        val am = c.getSystemService(android.app.AlarmManager::class.java) ?: return
+        val pi = android.app.PendingIntent.getBroadcast(c, 57, android.content.Intent(c, MidnightReceiver::class.java),
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE)
+        var t = java.time.ZonedDateTime.now(ISTANBUL).withHour(23).withMinute(57).withSecond(0)
+        if (!t.isAfter(java.time.ZonedDateTime.now(ISTANBUL))) t = t.plusDays(1)
+        am.setAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, t.toInstant().toEpochMilli(), pi)
+    }
+
     /** 15 dakikada bir arka planda sayaç okunur: gece yarısı tabanı doğru kalır, adımlar sunucuya gider */
     fun schedule(c: Context) {
         val req = androidx.work.PeriodicWorkRequestBuilder<StepWorker>(15, java.util.concurrent.TimeUnit.MINUTES).build()
         androidx.work.WorkManager.getInstance(c).enqueueUniquePeriodicWork("steps", androidx.work.ExistingPeriodicWorkPolicy.KEEP, req)
+        scheduleMidnight(c)
     }
 }
 
 class StepWorker(ctx: Context, params: androidx.work.WorkerParameters) : androidx.work.CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
+        BatterySync.push(applicationContext)   // pil her 15 dakikada bir (adım izni olmasa da)
         if (androidx.core.content.ContextCompat.checkSelfPermission(applicationContext, android.Manifest.permission.ACTIVITY_RECOGNITION)
             != android.content.pm.PackageManager.PERMISSION_GRANTED && android.os.Build.VERSION.SDK_INT >= 29) return Result.success()
         StepSync.readOnce(applicationContext)?.let { StepSync.record(it) }
@@ -351,4 +379,25 @@ class StepWorker(ctx: Context, params: androidx.work.WorkerParameters) : android
         },
         dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { T("Vazgeç", 14, FontWeight.Bold, C.mute) } },
     )
+}
+
+
+/** Gece yarısından hemen önce adım sayacını okuyup günü kapatır, sonra ertesi geceye kurar */
+class MidnightReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(c: Context, i: android.content.Intent?) {
+        Store.init(c)
+        val pending = goAsync()
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            runCatching { StepSync.readOnce(c)?.let { StepSync.record(it) }; StepSync.sendPending() }
+            StepSync.scheduleMidnight(c)
+            pending.finish()
+        }
+    }
+}
+
+/** Telefon açılınca gece alarmını yeniden kur (alarmlar yeniden başlatmada silinir) */
+class BootReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(c: Context, i: android.content.Intent?) {
+        if (i?.action == android.content.Intent.ACTION_BOOT_COMPLETED) { Store.init(c); StepSync.scheduleMidnight(c) }
+    }
 }

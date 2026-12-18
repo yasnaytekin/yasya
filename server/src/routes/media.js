@@ -24,7 +24,13 @@ function tonight(maxRuntime) {
   const pick = rows.find(r => (t -= w(r)) <= 0) || rows[0];
   return { ...pick, reasons: prettyReasons(pick.reasons), poolSize: rows.length };
 }
-const crossover = owner => q('SELECT * FROM v_watchlist_crossover WHERE owner = ? ORDER BY rating DESC', owner);
+// "Senin listende, partner izlemiş": her gün farklı filmler öne çıksın (tarih tohumlu, yüksek puanlılar daha şanslı)
+function crossover(owner, day = dayOf()) {
+  const rows = q('SELECT * FROM v_watchlist_crossover WHERE owner = ? ORDER BY slug', owner);
+  const seed = s => { let h = 2166136261; for (const c of s) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; } return h / 4294967296; };
+  return rows.map(r => ({ r, k: seed(day + owner + r.slug) * (1 + (r.rating || 3) / 5 + (r.liked ? .4 : 0)) }))
+    .sort((a, b) => b.k - a.k).map(x => x.r);
+}
 const lastNight = () => q1('SELECT * FROM v_last_film_night');
 function race() {
   const rows = Object.fromEntries(q('SELECT * FROM v_cat_race_2026').map(r => [r.user, r]));
@@ -115,6 +121,8 @@ add('GET', '/widgets/summary', ({ user }) => {
     food: { today: foodToday },
     pet: { ...pet.view(), image: '/pet.svg' },
     home: { ...cats.homeStyle(), image: '/home/scene.svg' },
+    water: require('./care').waterView(),
+    battery: require('./care').batteryView(),
     places: { next: nextPlace, count: q1(`SELECT COUNT(*) n FROM places WHERE status = 'gidilecek'`).n },
     photos: require('./together').dayView(dayOf(), user),
     status: { me: require('./status').statusView(user), partner: require('./status').statusView(partner) },

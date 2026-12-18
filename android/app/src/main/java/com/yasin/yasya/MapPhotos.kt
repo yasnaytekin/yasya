@@ -102,8 +102,14 @@ suspend fun jpegBase64(c: Context, uri: Uri): Triple<String, Int, Int>? = loadBi
     var camera by remember { mutableStateOf(false) }
     var sending by remember { mutableStateOf(false) }
     var viewing by remember { mutableStateOf<Int?>(null) }
+    var month by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var dayOpen by remember { mutableStateOf<JSONObject?>(null) }
     val scope = rememberCoroutineScope()
-    suspend fun load() { runCatching { today = Api.obj("/photos/today") } }
+    val ym = remember { java.time.YearMonth.now(ISTANBUL) }
+    suspend fun load() {
+        runCatching { today = Api.obj("/photos/today") }
+        runCatching { month = Api.obj("/album/$ym").a("days").objs() }
+    }
     LaunchedEffect(Unit) { load() }
     fun send(j: Triple<String, Int, Int>, caption: String) {
         sending = true
@@ -124,6 +130,7 @@ suspend fun jpegBase64(c: Context, uri: Uri): Triple<String, Int, Int>? = loadBi
     }
     val all = today?.a("all")?.objs().orEmpty()
     viewing?.let { i -> PhotoViewer(all, i, today?.str("day"), onClose = { viewing = null }) { scope.launch { load(); Model.refresh() } } }
+    dayOpen?.let { d -> PhotoViewer(d.a("all").objs(), 0, d.str("day"), onClose = { dayOpen = null }) { scope.launch { load() } } }
     fun open(p: JSONObject?) { if (p != null && !p.optBoolean("locked")) viewing = all.indexOfFirst { it.optInt("id") == p.optInt("id") && it.optString("kind") == p.optString("kind") }.takeIf { it >= 0 } }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         T("Günün fotoğrafı", 28, FontWeight.ExtraBold)
@@ -168,6 +175,38 @@ suspend fun jpegBase64(c: Context, uri: Uri): Triple<String, Int, Int>? = loadBi
         }
         val first = today?.o(Model.me) == null
         Pill(if (sending) "Gönderiliyor…" else if (first) "Fotoğraf çek" else "Yeni an çek", icon = Icons.Filled.PhotoCamera, modifier = Modifier.fillMaxWidth()) { if (!sending) camera = true }
+        // aylık kolaj takvimi: bir güne dokununca o günün fotoğrafları açılır
+        val byDay = month.associateBy { it.optString("day") }
+        Row(verticalAlignment = Alignment.Bottom) {
+            T(ym.format(java.time.format.DateTimeFormatter.ofPattern("MMMM", TR)).replaceFirstChar { it.titlecase(TR) } + " kolajları", 17, FontWeight.ExtraBold)
+            Spacer(Modifier.weight(1f)); T("${month.count { it.optBoolean("complete") }} gün tamam", 12, color = C.mute)
+        }
+        Row(Modifier.fillMaxWidth()) { listOf("Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz").forEach { T(it, 10, FontWeight.Bold, C.mute, Modifier.weight(1f), align = androidx.compose.ui.text.style.TextAlign.Center) } }
+        val lead = ym.atDay(1).dayOfWeek.value - 1
+        val cells = List(lead) { 0 } + (1..ym.lengthOfMonth()).toList()
+        cells.chunked(7).forEach { week ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                week.forEach { d ->
+                    val key = if (d > 0) ym.atDay(d).toString() else ""
+                    val info = byDay[key]
+                    val shots = info?.a("all")?.objs().orEmpty().filter { !it.optBoolean("locked") }
+                    Box(Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(8.dp))
+                        .then(if (d > 0 && shots.isEmpty()) Modifier.border(1.5.dp, C.line, RoundedCornerShape(8.dp)) else Modifier)
+                        .tap("foto.takvim") { if (shots.isNotEmpty()) dayOpen = info }) {
+                        if (d > 0 && shots.isNotEmpty()) {
+                            val a = info?.o("asya"); val y = info?.o("yasin")
+                            if (info?.optBoolean("complete") == true) Row(Modifier.fillMaxSize()) {
+                                listOf(a, y).forEach { s -> AsyncImage(Api.image(s?.str("url")), null, contentScale = ContentScale.Crop, modifier = Modifier.weight(1f).fillMaxHeight().background(C.kraft)) }
+                            } else AsyncImage(Api.image(shots.last().str("url")), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().background(C.kraft))
+                            if (shots.size > 2) T("${shots.size}", 8, FontWeight.ExtraBold, Color.White,
+                                Modifier.align(Alignment.BottomEnd).padding(2.dp).clip(RoundedCornerShape(50)).background(C.burg).padding(horizontal = 4.dp))
+                        }
+                        if (d > 0) T("$d", 9, FontWeight.ExtraBold, if (shots.isNotEmpty()) Color.White else C.mute, Modifier.padding(3.dp))
+                    }
+                }
+                repeat(7 - week.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
         Spacer(Modifier.height(20.dp))
     }
 }

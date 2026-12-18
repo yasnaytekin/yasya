@@ -34,7 +34,8 @@ object Store {
 class ApiError(val status: Int, message: String) : Exception(message)
 
 object Api {
-    val base = BuildConfig.SERVER
+    /** Sunucu adresi; widget galerisi (test) başka sunucuya bağlanabilsin diye değiştirilebilir */
+    val base: String get() = runCatching { Store.prefs.getString("serverOverride", null) }.getOrNull() ?: BuildConfig.SERVER
 
     suspend fun raw(method: String, path: String, body: Any? = null, auth: Boolean = true): String = withContext(Dispatchers.IO) {
         val c = URL(base + path).openConnection() as HttpURLConnection

@@ -19,52 +19,71 @@ struct PhotoViewer: View {
     var current: DayPhotos.Moment? { photos.indices.contains(index) ? photos[index] : nil }
 
     var body: some View {
-        ZStack {
-            Color(hex: 0x1C1714).ignoresSafeArea()
-            if let p = current {
-                AsyncImage(url: API.shared.imageURL(p.url)) { $0.resizable().scaledToFill() } placeholder: { Color.clear }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity).clipped().blur(radius: 40).scaleEffect(1.2).ignoresSafeArea()
-                    .animation(.easeInOut, value: index)
-            }
-            LinearGradient(colors: [Color(hex: 0x1C1714).opacity(0.8), Color(hex: 0x1C1714).opacity(0.55), Color(hex: 0x1C1714).opacity(0.92)], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
+        GeometryReader { geo in
             VStack(spacing: 10) {
+                // üst çubuk: kapat her zaman görünür
                 HStack {
                     circle("xmark") { dismiss() }
                     Spacer()
-                    if photos.count > 1 { Text("\(index + 1) / \(photos.count)").font(.pop(13, .bold)).foregroundStyle(.white.opacity(0.8)) }
+                    if photos.count > 1 { Text("\(index + 1) / \(photos.count)").font(.pop(13, .bold)).foregroundStyle(.white.opacity(0.85)) }
                     Spacer()
                     if let p = current, p.user == m.me { circle("trash") { delete(p) } } else { Color.clear.frame(width: 44, height: 44) }
                 }
                 .padding(.horizontal, 16)
                 TabView(selection: $index) {
                     ForEach(Array(photos.enumerated()), id: \.element.uid) { i, p in
-                        polaroid(p, tilt: i % 2 == 0 ? -2 : 1.6).padding(.horizontal, 28).padding(.vertical, 8).tag(i)
+                        GeometryReader { g in
+                            polaroid(p, tilt: i % 2 == 0 ? -2 : 1.6, box: g.size)
+                                .frame(width: g.size.width, height: g.size.height)
+                        }
+                        .tag(i)
                     }
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
-                if let p = current { reactionBar(p) }
+                if let p = current { reactionBar(p).frame(width: geo.size.width) }
             }
-            .padding(.vertical, 8)
-            if gifOpen, let p = current { gifSheet(p) }
+            .padding(.top, 6).padding(.bottom, 10)
+            .frame(width: geo.size.width, height: geo.size.height)
         }
-        .statusBarHidden()
+        // arka plan: fotoğrafın bulanık hali (arka planda; düzeni büyütmez)
+        .background {
+            ZStack {
+                Color(hex: 0x1C1714)
+                if let p = current {
+                    Color.clear.overlay {
+                        AsyncImage(url: API.shared.imageURL(p.url)) { $0.resizable().scaledToFill() } placeholder: { Color.clear }
+                    }
+                    .clipped().blur(radius: 40).opacity(0.9)
+                    .animation(.easeInOut, value: index)
+                }
+                LinearGradient(colors: [Color(hex: 0x1C1714).opacity(0.75), Color(hex: 0x1C1714).opacity(0.5), Color(hex: 0x1C1714).opacity(0.92)], startPoint: .top, endPoint: .bottom)
+            }
+            .ignoresSafeArea()
+        }
+        .overlay { if gifOpen, let p = current { gifSheet(p) } }
     }
 
     func circle(_ icon: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: icon).font(.system(size: 15, weight: .bold)).foregroundStyle(.white).frame(width: 44, height: 44).background(.white.opacity(0.14), in: Circle())
+            Image(systemName: icon).font(.system(size: 15, weight: .bold)).foregroundStyle(.white).frame(width: 44, height: 44).background(.white.opacity(0.16), in: Circle())
         }
     }
 
-    func polaroid(_ p: DayPhotos.Moment, tilt: Double) -> some View {
+    /// Polaroid, verilen alana sığacak şekilde ölçülür (taşmaz, yarısı kesilmez)
+    func polaroid(_ p: DayPhotos.Moment, tilt: Double, box: CGSize) -> some View {
         let rs = p.reactions ?? []
         let ratio = CGFloat(max(0.56, min(1.4, Double(p.width ?? 3) / Double(max(1, p.height ?? 4)))))
+        let hasCaption = !(p.caption ?? "").isEmpty
+        let footer: CGFloat = hasCaption ? 66 : 40
+        let maxW = max(120, box.width - 56 - 24), maxH = max(120, box.height - 40 - footer - 24)
+        let w = min(maxW, maxH * ratio), h = w / ratio
         return VStack(alignment: .leading, spacing: 8) {
-            AsyncImage(url: API.shared.imageURL(p.url)) { $0.resizable().scaledToFill() } placeholder: { Color.kraft.overlay(ProgressView()) }
-                .aspectRatio(ratio, contentMode: .fit).clipped()
+            Color.kraft
+                .overlay { AsyncImage(url: API.shared.imageURL(p.url)) { $0.resizable().scaledToFill() } placeholder: { ProgressView() } }
+                .frame(width: w, height: h).clipped()
             HStack(alignment: .bottom, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
-                    if let c = p.caption, !c.isEmpty { Text(c).font(.pop(16, .semibold).italic()).foregroundStyle(Color.ink).lineLimit(3) }
+                    if hasCaption { Text(p.caption ?? "").font(.pop(16, .semibold).italic()).foregroundStyle(Color.ink).lineLimit(2) }
                     HStack(spacing: 5) {
                         Circle().fill(Color.of(p.user)).frame(width: 7, height: 7)
                         Text("\(m.name(p.user)) · \(timeOfISO(p.at))").font(.pop(12, .semibold)).foregroundStyle(Color.mute)
@@ -72,30 +91,31 @@ struct PhotoViewer: View {
                 }
                 Spacer(minLength: 0)
                 HStack(spacing: -6) {
-                    ForEach(Array(rs.filter { $0.e != nil }.suffix(5).enumerated()), id: \.offset) { _, r in
-                        Text(r.e ?? "").font(.system(size: 15)).frame(width: 30, height: 30).background(.white, in: Circle())
+                    ForEach(Array(rs.filter { $0.e != nil }.suffix(4).enumerated()), id: \.offset) { _, r in
+                        Text(r.e ?? "").font(.system(size: 14)).frame(width: 28, height: 28).background(.white, in: Circle())
                             .overlay(Circle().stroke(Color.of(r.user), lineWidth: 2))
                     }
                 }
             }
-            .padding(.horizontal, 4)
+            .frame(width: w)
+            .padding(.horizontal, 2)
         }
-        .padding(12).padding(.bottom, 4)
+        .padding(12)
         .background(Color(hex: 0xFBF8F1))
         .shadow(color: .black.opacity(0.35), radius: 18, y: 10)
         .overlay(alignment: .bottomTrailing) { gifSticker(rs.filter { $0.gifUrl != nil }.last, right: true) }
         .overlay(alignment: .bottomLeading) { let g = rs.filter { $0.gifUrl != nil }; gifSticker(g.count > 1 ? g[g.count - 2] : nil, right: false) }
         .rotationEffect(.degrees(tilt))
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     @ViewBuilder func gifSticker(_ r: DayPhotos.Reaction?, right: Bool) -> some View {
         if let r, let u = r.gifUrl {
-            GIFView(path: u).frame(width: 92, height: 92)
-                .background(Color(hex: 0xFBF8F1)).clipShape(RoundedRectangle(cornerRadius: 18))
-                .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color.of(r.user), lineWidth: 3))
-                .rotationEffect(.degrees(right ? 8 : -8)).offset(x: right ? 18 : -18, y: 18)
+            GIFView(path: u).frame(width: 84, height: 84)
+                .background(Color(hex: 0xFBF8F1)).clipShape(RoundedRectangle(cornerRadius: 16))
+                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.of(r.user), lineWidth: 3))
+                .rotationEffect(.degrees(right ? 8 : -8)).offset(x: right ? 12 : -12, y: 14)
                 .modifier(Bob())
+                .allowsHitTesting(false)
         }
     }
 
@@ -131,22 +151,34 @@ struct PhotoViewer: View {
         ZStack(alignment: .bottom) {
             Color.black.opacity(0.5).ignoresSafeArea().onTapGesture { gifOpen = false }
             VStack(alignment: .leading, spacing: 10) {
-                Text("Kedinle tepki ver").font(.pop(18, .heavy))
-                Text("\(m.name(p.user)) bildirimle görecek").font(.pop(12)).foregroundStyle(Color.mute)
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
-                    ForEach(reactGifs, id: \.0) { k, ad in
-                        Button { gifOpen = false; react(p, gif: k) } label: {
-                            VStack(spacing: 2) {
-                                GIFView(path: "/gifs/\(m.me)-\(k).gif").aspectRatio(1, contentMode: .fit)
-                                Text(ad).font(.pop(11, .bold)).foregroundStyle(Color.ink).lineLimit(1).minimumScaleFactor(0.8).padding(.bottom, 6)
-                            }
-                            .background(.white, in: RoundedRectangle(cornerRadius: 14))
-                        }
-                        .buttonStyle(.plain)
+                HStack {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Kedinle tepki ver").font(.pop(18, .heavy)).foregroundStyle(Color.ink)
+                        Text("Sağa kaydır, birine dokun · \(m.name(p.user)) bildirimle görecek").font(.pop(11)).foregroundStyle(Color.mute)
                     }
+                    Spacer()
+                    Button { gifOpen = false } label: { Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).foregroundStyle(Color.mute).frame(width: 34, height: 34).background(Color.kraft, in: Circle()) }
                 }
+                .padding(.horizontal, 16)
+                ScrollView(.horizontal) {
+                    HStack(spacing: 10) {
+                        ForEach(reactGifs, id: \.0) { k, ad in
+                            Button { gifOpen = false; react(p, gif: k) } label: {
+                                VStack(spacing: 2) {
+                                    GIFView(path: "/gifs/\(m.me)-\(k).gif").frame(width: 120, height: 120)
+                                    Text(ad).font(.pop(12, .bold)).foregroundStyle(Color.ink).lineLimit(1).padding(.bottom, 8)
+                                }
+                                .frame(width: 128)
+                                .background(.white, in: RoundedRectangle(cornerRadius: 16))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                }
+                .scrollIndicators(.hidden)
             }
-            .padding(16).padding(.bottom, 10)
+            .padding(.top, 16).padding(.bottom, 26)
             .background(Color.paper, in: UnevenRoundedRectangle(topLeadingRadius: 26, topTrailingRadius: 26))
         }
         .ignoresSafeArea(edges: .bottom)

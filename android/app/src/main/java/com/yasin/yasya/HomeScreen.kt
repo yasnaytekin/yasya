@@ -136,8 +136,11 @@ val STATUSES = listOf(
             Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
                 listOf("asya", "yasin").forEachIndexed { i, u ->
                     if (i == 1) Spacer(Modifier.weight(1f))
-                    T("${nameOf(u)} · " + (s?.o("cats")?.o(u)?.o("weights")?.o("film")?.str("label") ?: ""), 11, FontWeight.Bold, C.ink,
-                        Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.85f)).padding(horizontal = 8.dp, vertical = 2.dp), maxLines = 1)
+                    Column(horizontalAlignment = if (i == 0) Alignment.Start else Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        BatteryChip(s?.o("battery")?.o(u))
+                        T("${nameOf(u)} · " + (s?.o("cats")?.o(u)?.o("weights")?.o("film")?.str("label") ?: ""), 11, FontWeight.Bold, C.ink,
+                            Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.85f)).padding(horizontal = 8.dp, vertical = 2.dp), maxLines = 1)
+                    }
                 }
             }
         }

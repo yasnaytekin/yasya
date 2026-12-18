@@ -71,3 +71,61 @@ jobs:
           files: Yasya.apk
           make_latest: true
           prerelease: false
+
+  # Widget'ların ve ana ekranın emülatörde ekran görüntüleri (örnek verilerle). Görüntüler "widget-shots" sürümüne konur.
+  widgets:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: Yasya-apk
+          path: .
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: KVM izni (emülatör hızlı açılsın)
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Örnek veriyle sunucu
+        working-directory: server
+        run: |
+          nohup node scripts/demo-seed.js > /tmp/demo.log 2>&1 &
+          for i in $(seq 1 40); do [ -f data/demo-tokens.json ] && break; sleep 1; done
+          cat /tmp/demo.log
+          test -f data/demo-tokens.json
+
+      - name: Emülatörde ekran görüntüleri
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: bash android/ci/widget-shots.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: widget-shots
+          path: shots/*.png
+
+      - name: Görüntüleri "widget-shots" sürümüne koy
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: widget-shots
+          name: Widget ekran görüntüleri
+          body: "Emülatörde örnek verilerle (derleme ${{ github.run_number }})."
+          files: shots/*.png
+          make_latest: false
+          prerelease: true

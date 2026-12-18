@@ -29,11 +29,26 @@ async function main() {
       await notify(u, { title, body: 'Bir mama ya da biraz sevgi iyi gelir', data: { type: 'pet' }, sound: false });
     }
   }
-  // 3) sınav hatırlatma (24 saat kala, bir kez)
-  for (const e of q(`SELECT * FROM exams WHERE at BETWEEN ? AND ?`, iso(), new Date(Date.now() + 24 * 3600000).toISOString())) {
-    if (q1(`SELECT 1 FROM events WHERE type = 'exam_reminded' AND data = ?`, JSON.stringify({ id: e.id }))) continue;
-    run(`INSERT INTO events (user, type, data, at) VALUES (?, 'exam_reminded', ?, ?)`, e.user, JSON.stringify({ id: e.id }), iso());
-    await notify(partnerOf(e.user), { title: `📚 ${NAME[e.user]}'nın yarın sınavı var`, body: `${e.title} · bir "başarılar" dürtmesi iyi gider`, data: { type: 'exam', id: e.id } });
+  // 3) ajanda: etkinlik yaklaşınca ikinize de haber (1 gün ve 1 saat kala, her biri bir kez)
+  const STEPS = [{ k: 'gun', ms: 24 * 3600000, when: 'Yarın' }, { k: 'saat', ms: 3600000, when: '1 saat sonra' }];
+  for (const e of q(`SELECT * FROM exams WHERE at BETWEEN ? AND ?`, iso(), new Date(Date.now() + 24 * 3600000 + 600000).toISOString())) {
+    const left = new Date(e.at) - Date.now();
+    for (const st of STEPS) {
+      if (left > st.ms) continue;
+      if (st.k === 'gun' && left < 2 * 3600000) continue;              // son 2 saatte eklendiyse "yarın" değil, saat hatırlatması yeter
+      const key = JSON.stringify({ id: e.id, k: st.k });
+      if (q1(`SELECT 1 FROM events WHERE type = 'agenda_reminded' AND data = ?`, key)) continue;
+      run(`INSERT INTO events (user, type, data, at) VALUES (?, 'agenda_reminded', ?, ?)`, e.user, key, iso());
+      const time = new Date(e.at).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Istanbul' });
+      for (const u of USERS) {
+        const mine = u === e.user;
+        await notify(u, {
+          title: `${st.when}: ${e.title}`,
+          body: mine ? `Saat ${time}` : `${NAME[e.user]} için, saat ${time} · bir "başarılar" iyi gider`,
+          data: { type: 'exam', id: e.id },
+        });
+      }
+    }
   }
 }
 

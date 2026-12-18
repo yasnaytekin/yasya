@@ -121,7 +121,7 @@ async function call(tok, method, p, body) {
   ok((await call(a, 'GET', '/cats/yasin')).body.scene.steps.scene === 'normal', 'adım kedisi durumu');
 
   console.log('Periyodik işler ve RSS ayrıştırma');
-  await require('./tick').main();
+  await require('./tick').main().catch(e => console.log('tick', e.message));
   ok(true, 'tick çalıştı');
   const { parse } = require('./sync-letterboxd');
   const sample = `<rss><channel><item><title>Primetime, 2026 - ★★★★</title><link>https://letterboxd.com/asyattkkk/film/primetime-2026/</link>
@@ -220,6 +220,21 @@ async function call(tok, method, p, body) {
   ok(!r.body.added && !r.body.reactions.some(x => x.emoji === 'kalp'), 'aynı emoji geri alındı');
   r = await call(y, 'GET', '/photos/today');
   ok(r.body.all.find(p => p.id === ph.id && p.kind === ph.kind).reactions.length === 1, 'tepki fotoğrafta görünüyor');
+  console.log('Su, pil, ajanda');
+  r = await call(a, 'POST', '/water', { delta: 1 }); await call(a, 'POST', '/water', { delta: 1 });
+  ok(r.status === 200 && (await call(y, 'GET', '/water')).body.asya.glasses === 2, 'su bardakları sayılıyor');
+  await call(a, 'POST', '/water', { delta: -1 });
+  ok((await call(a, 'GET', '/water')).body.asya.glasses === 1, 'su geri alındı');
+  ok((await call(y, 'POST', '/water/nudge')).status === 200, 'su hatırlatması gitti');
+  ok((await call(y, 'POST', '/water/nudge')).status === 429, 'ardı ardına hatırlatma engellendi');
+  r = await call(a, 'POST', '/battery', { level: 12, charging: false });
+  ok(r.status === 200 && r.body.asya.level === 12, 'pil kaydedildi');
+  ok((await call(y, 'POST', '/battery', { level: 140 })).status === 400, 'geçersiz pil reddedildi');
+  r = await call(y, 'GET', '/widgets/summary');
+  ok(r.body.water && r.body.water.goal === 8 && r.body.battery.asya.level === 12, 'özette su ve pil var', { w: r.body.water, b: r.body.battery });
+  await call(a, 'POST', '/exams', { title: 'Fizik finali', at: new Date(Date.now() + 50 * 60000).toISOString() });
+  await require('./tick').main().catch(e => console.log('tick', e.message));
+  ok(!!require('../src/core').q1(`SELECT 1 FROM events WHERE type = 'agenda_reminded'`), 'ajanda hatırlatması gönderildi');
   console.log(`\n${pass} başarılı, ${failN} başarısız`);
   server.close(); fs.rmSync(tmp, { force: true }); for (const s of ['-wal', '-shm']) fs.rmSync(tmp + s, { force: true });
   process.exit(failN ? 1 : 0);

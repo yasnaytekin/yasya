@@ -79,7 +79,7 @@ val REACT_GIFS = listOf("kalp" to "Kalp", "saril" to "Sarıl", "opucuk" to "Öp�
         }
     }
 
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true)) {
         val cur = list.getOrNull(pager.currentPage)
         Box(Modifier.fillMaxSize().background(Color(0xFF1C1714))) {
             // arka plan: fotoğrafın kendisi, büyütülmüş ve bulanık (Android 12+), üstünde koyu örtü
@@ -88,7 +88,7 @@ val REACT_GIFS = listOf("kalp" to "Kalp", "saril" to "Sarıl", "opucuk" to "Öp�
                     modifier = Modifier.fillMaxSize().scale(1.2f).then(if (Build.VERSION.SDK_INT >= 31) Modifier.blur(40.dp) else Modifier))
             }
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xCC1C1714), Color(0x991C1714), Color(0xEE1C1714)))))
-            Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(vertical = 10.dp)) {
+            Column(Modifier.fillMaxSize().padding(top = 12.dp, bottom = 12.dp)) {
                 // üst çubuk
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     CircleButton(Icons.Filled.Close, bg = Color.White.copy(alpha = 0.14f), fg = Color.White) { onClose() }
@@ -101,10 +101,10 @@ val REACT_GIFS = listOf("kalp" to "Kalp", "saril" to "Sarıl", "opucuk" to "Öp�
                         Model.run(done = "Fotoğraf silindi") { Api.raw("DELETE", path); list.removeAt(idx); onChanged(); if (list.isEmpty()) onClose() }
                     } else Spacer(Modifier.size(40.dp))
                 }
-                HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 26.dp), pageSpacing = 14.dp) { page ->
+                HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), pageSpacing = 14.dp) { page ->
                     val p = list[page]
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Polaroid(p, if (page % 2 == 0) -2f else 1.6f)
+                    BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
+                        Polaroid(p, if (page % 2 == 0) -2f else 1.6f, maxWidth, maxHeight)
                     }
                 }
                 // tepkiler
@@ -133,19 +133,16 @@ val REACT_GIFS = listOf("kalp" to "Kalp", "saril" to "Sarıl", "opucuk" to "Öp�
             if (gifOpen && cur != null) {
                 Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)).tap(sound = false) { gifOpen = false }, contentAlignment = Alignment.BottomCenter) {
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).background(C.paper)
-                        .tap(sound = false) {}.windowInsetsPadding(WindowInsets.navigationBars).padding(16.dp)) {
+                        .tap(sound = false) {}.padding(16.dp)) {
                         T("Kedinle tepki ver", 18, FontWeight.ExtraBold)
-                        T("${nameOf(cur.str("user"))} bildirimle görecek", 12, color = C.mute)
+                        T("Sağa kaydır, birine dokun · ${nameOf(cur.str("user"))} bildirimle görecek", 12, color = C.mute)
                         Spacer(Modifier.height(10.dp))
-                        REACT_GIFS.chunked(4).forEach { row ->
-                            Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                row.forEach { (k, ad) ->
-                                    Column(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(Color.White).tap("foto.gif.$k") { gifOpen = false; react(cur, gif = k) },
-                                        horizontalAlignment = Alignment.CenterHorizontally) {
-                                        AsyncImage(Api.image("/gifs/${Model.me}-$k.gif"), null, imageLoader = Gif.loader(ctx),
-                                            modifier = Modifier.fillMaxWidth().aspectRatio(1f))
-                                        T(ad, 11, FontWeight.Bold, modifier = Modifier.padding(bottom = 6.dp), maxLines = 1)
-                                    }
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            REACT_GIFS.forEach { (k, ad) ->
+                                Column(Modifier.width(124.dp).clip(RoundedCornerShape(16.dp)).background(Color.White).tap("foto.gif.$k") { gifOpen = false; react(cur, gif = k) },
+                                    horizontalAlignment = Alignment.CenterHorizontally) {
+                                    AsyncImage(Api.image("/gifs/${Model.me}-$k.gif"), null, imageLoader = Gif.loader(ctx), modifier = Modifier.size(116.dp))
+                                    T(ad, 12, FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp), maxLines = 1)
                                 }
                             }
                         }
@@ -156,7 +153,7 @@ val REACT_GIFS = listOf("kalp" to "Kalp", "saril" to "Sarıl", "opucuk" to "Öp�
     }
 }
 
-@Composable private fun Polaroid(p: JSONObject, tilt: Float) {
+@Composable private fun Polaroid(p: JSONObject, tilt: Float, boxW: androidx.compose.ui.unit.Dp, boxH: androidx.compose.ui.unit.Dp) {
     val ctx = LocalContext.current
     val rs = p.a("reactions").objs()
     val gifs = rs.filter { it.str("gifUrl") != null }
@@ -164,12 +161,16 @@ val REACT_GIFS = listOf("kalp" to "Kalp", "saril" to "Sarıl", "opucuk" to "Öp�
         Column(Modifier.rotate(tilt).background(Color(0xFFFBF8F1)).padding(12.dp).padding(bottom = 4.dp)) {
             val w = p.optInt("width", 3); val h = p.optInt("height", 4)
             val ratio = if (w > 0 && h > 0) (w.toFloat() / h).coerceIn(0.56f, 1.4f) else 0.75f
+            // polaroid alana sığsın: kenar boşluğu ve not satırı düşülür
+            val footer = if (p.str("caption").isNullOrBlank()) 42.dp else 70.dp
+            val maxW = (boxW - 24.dp).coerceAtLeast(120.dp); val maxH = (boxH - 28.dp - footer).coerceAtLeast(120.dp)
+            val imgW = minOf(maxW, maxH * ratio); val imgH = imgW / ratio
             AsyncImage(Api.image(p.str("url")), null, contentScale = ContentScale.Crop,
-                modifier = Modifier.weight(1f, fill = false).aspectRatio(ratio, matchHeightConstraintsFirst = true).background(C.kraft))
-            Row(Modifier.padding(top = 10.dp, start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f, fill = false)) {
+                modifier = Modifier.size(imgW, imgH).background(C.kraft))
+            Row(Modifier.width(imgW).padding(top = 10.dp, start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
                     p.str("caption")?.takeIf { it.isNotBlank() }?.let {
-                        androidx.compose.material3.Text(it, style = pop(16.sp, FontWeight.SemiBold, C.ink).copy(fontStyle = FontStyle.Italic), maxLines = 3)
+                        androidx.compose.material3.Text(it, style = pop(16.sp, FontWeight.SemiBold, C.ink).copy(fontStyle = FontStyle.Italic), maxLines = 2)
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(7.dp).clip(CircleShape).background(C.of(p.optString("user")))); Spacer(Modifier.width(5.dp))
@@ -180,7 +181,7 @@ val REACT_GIFS = listOf("kalp" to "Kalp", "saril" to "Sarıl", "opucuk" to "Öp�
                 // emoji tepkileri polaroidin köşesinde
                 val es = rs.mapNotNull { r -> r.str("e")?.let { it to r.optString("user") } }
                 if (es.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
-                    es.takeLast(5).forEach { (e, u) ->
+                    es.takeLast(4).forEach { (e, u) ->
                         Box(Modifier.size(30.dp).clip(CircleShape).background(Color.White).border(2.dp, C.of(u), CircleShape), contentAlignment = Alignment.Center) { T(e, 15) }
                     }
                 }
@@ -189,8 +190,8 @@ val REACT_GIFS = listOf("kalp" to "Kalp", "saril" to "Sarıl", "opucuk" to "Öp�
         // GIF tepkileri: polaroidin üstüne yapıştırılmış hareketli çıkartma
         gifs.takeLast(2).forEachIndexed { i, g ->
             val bob by rememberInfiniteTransition(label = "gif").animateFloat(-3f, 3f, infiniteRepeatable(tween(1400, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "bob")
-            Box(Modifier.align(if (i == 0) Alignment.BottomEnd else Alignment.BottomStart).offset(x = if (i == 0) 18.dp else (-18).dp, y = (14 + bob).dp)
-                .rotate(if (i == 0) 8f else -8f).size(92.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xFFFBF8F1))
+            Box(Modifier.align(if (i == 0) Alignment.BottomEnd else Alignment.BottomStart).offset(x = if (i == 0) 12.dp else (-12).dp, y = (12 + bob).dp)
+                .rotate(if (i == 0) 8f else -8f).size(80.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xFFFBF8F1))
                 .border(3.dp, C.of(g.optString("user")), RoundedCornerShape(18.dp))) {
                 AsyncImage(Api.image(g.str("gifUrl")), null, imageLoader = Gif.loader(ctx), modifier = Modifier.fillMaxSize())
             }

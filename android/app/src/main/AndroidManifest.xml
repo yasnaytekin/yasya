@@ -7,6 +7,7 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
     <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <application
@@ -15,7 +16,11 @@
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:theme="@style/Theme.Yasya"
-        android:supportsRtl="false">
+        android:supportsRtl="false"
+        android:networkSecurityConfig="@xml/network_security">
+
+        <!-- Test: bütün widget'ları örnek verilerle tek ekranda gösterir (yalnız adb ile açılır, menüde görünmez) -->
+        <activity android:name=".WidgetGalleryActivity" android:exported="true" android:screenOrientation="portrait" />
 
         <activity
             android:name=".MainActivity"
@@ -98,6 +103,10 @@
         <receiver android:name=".TanismaWidgetReceiver" android:exported="true" android:label="Yasya · Tanışma günü">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_tanisma" />
+        </receiver>
+        <receiver android:name=".MidnightReceiver" android:exported="false" />
+        <receiver android:name=".BootReceiver" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /></intent-filter>
         </receiver>
     </application>
 </manifest>

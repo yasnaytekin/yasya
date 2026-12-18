@@ -15,6 +15,8 @@ struct PhotoDayView: View {
     @State private var uploading = false
     @State private var viewing: ViewerStart?
     struct ViewerStart: Identifiable { let id = UUID(); let index: Int }
+    struct DayViewer: Identifiable { let id = UUID(); let day: String; let photos: [DayPhotos.Moment] }
+    @State private var dayViewer: DayViewer?
     private let cal = Config.istanbul
 
     var body: some View {
@@ -49,6 +51,9 @@ struct PhotoDayView: View {
             // çek → polaroidin altına not yaz → gönder
             .fullScreenCover(isPresented: $showCamera) { CameraPicker(caption: true) { img, cap in Task { await upload(img, caption: cap) } } }
             .sheet(item: $pending) { p in uploadSheet(p.image) }
+            .fullScreenCover(item: $dayViewer) { v in
+                PhotoViewer(photos: v.photos, index: 0, day: v.day) { await load() }
+            }
             .fullScreenCover(item: $viewing) { v in
                 PhotoViewer(photos: (today?.all ?? []).filter { !$0.locked }, index: v.index, day: today?.day ?? "") { await load(); await m.refresh() }
             }
@@ -210,6 +215,17 @@ struct PhotoDayView: View {
                 .shadow(color: .black.opacity(p?.complete == true ? 0.6 : 0), radius: 1)
         }
         .frame(height: 44).clipShape(RoundedRectangle(cornerRadius: 8))
+        .overlay(alignment: .bottomTrailing) {
+            let n = (p?.all ?? []).filter { !$0.locked }.count
+            if n > 2 { Text("\(n)").font(.pop(8, .heavy)).foregroundStyle(.white).padding(.horizontal, 4).background(Color.burg, in: Capsule()).padding(2) }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            // o günün bütün fotoğrafları (kilitli olmayanlar)
+            guard let p else { return }
+            let list = (p.all ?? []).filter { !$0.locked }
+            if !list.isEmpty { Sound.tap(); dayViewer = DayViewer(day: p.day, photos: list) }
+        }
     }
 
     // ---- yükleme

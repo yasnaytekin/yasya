@@ -56,6 +56,7 @@ final class AppModel: ObservableObject {
 
     func refresh() async {
         guard paired else { return }
+        await BatterySync.push()
         do {
             summary = try await API.shared.summary()
             error = nil

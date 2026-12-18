@@ -34,8 +34,12 @@ add('POST', '/food', async ({ user, body }) => {
     return { id: Number(r.lastInsertRowid), weight: weights(user).food, together: true };
   }
   logEvent(user, 'activity', null);
-  if (kind === 'siparis') await notify(partnerOf(user), { title: `${NAME[user]} sipariş verdi`, body: item || (body.place ? String(body.place).slice(0, 80) : 'Kedisi biraz daha tombullaştı'), data: { type: 'food', kind, from: user } });
-  else await refreshWidgets(USERS);
+  // her yemek kaydı partnere haber verir (sipariş sesli, diğerleri sessiz)
+  const kindAd = FOOD_KINDS[kind]?.ad || kind;
+  const what = [item, body.place ? String(body.place).slice(0, 60) : null].filter(Boolean).join(' · ');
+  await notify(partnerOf(user), kind === 'siparis'
+    ? { title: `${NAME[user]} sipariş verdi`, body: what || 'Kedisi biraz daha tombullaştı', data: { type: 'food', kind, from: user } }
+    : { title: `${NAME[user]} yemek yedi`, body: what ? `${kindAd}: ${what}` : kindAd, data: { type: 'food', kind, from: user }, sound: false });
   return { id: Number(r.lastInsertRowid), weight: weights(user).food };
 });
 

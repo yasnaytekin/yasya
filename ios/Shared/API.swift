@@ -112,6 +112,9 @@ struct API {
         return s
     }
 
+    func water(_ delta: Int) async throws { try await raw("POST", "/water", body: ["delta": delta]) }
+    func waterNudge() async throws { try await raw("POST", "/water/nudge") }
+    func battery(level: Int, charging: Bool) async throws { try await raw("POST", "/battery", body: ["level": level, "charging": charging]) }
     func feedPet(_ action: String = "feed") async throws { try await raw("POST", "/pet/\(action)") }
     func logFood(_ kind: FoodKind, place: String? = nil, together: Bool = false, item: String? = nil, amount: Double? = nil) async throws {
         var b: [String: Any] = ["kind": kind.rawValue]

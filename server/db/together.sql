@@ -92,3 +92,21 @@ CREATE TABLE IF NOT EXISTS photo_reactions (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_reactions_photo ON photo_reactions(kind, photo_id);
+
+-- Su: her kayıt bir bardak (250 ml); günlük hedef 8 bardak
+CREATE TABLE IF NOT EXISTS water_logs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user TEXT NOT NULL,
+  day TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_water_day ON water_logs(user, day);
+
+-- Pil: her telefonun son bildirdiği pil durumu
+CREATE TABLE IF NOT EXISTS battery (
+  user TEXT PRIMARY KEY,
+  level INTEGER NOT NULL,
+  charging INTEGER NOT NULL DEFAULT 0,
+  low_notified INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL
+);
